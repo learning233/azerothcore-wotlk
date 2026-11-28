@@ -1792,8 +1792,10 @@ void BattlegroundAV::AssaultNode(BG_AV_Nodes node, TeamId teamId)
         LOG_FATAL("bg.battleground", "Assault on an not assaulted node with total owner");
         ABORT();
     }
-    //the timer gets another time, if the previous owner was 0 == Neutral
-    m_Nodes[node].Timer      = (m_Nodes[node].PrevOwnerId != TEAM_NEUTRAL) ? BG_AV_CAPTIME : BG_AV_SNOWFALL_FIRSTCAP;
+    // 3.3.5a 规则：所有墓地/塔点统一 240s，仅首次从 TEAM_NEUTRAL 争夺时取 BG_AV_SNOWFALL_FIRSTCAP。
+    // 这里必须看当前 OwnerId 而不是 InitNode 里固定设为 TEAM_NEUTRAL 的 PrevOwnerId，
+    // 否则所有节点的首轮开点都会误套成 BG_AV_SNOWFALL_FIRSTCAP。
+    m_Nodes[node].Timer      = (m_Nodes[node].OwnerId != TEAM_NEUTRAL) ? BG_AV_CAPTIME : BG_AV_SNOWFALL_FIRSTCAP;
     m_Nodes[node].PrevOwnerId = m_Nodes[node].OwnerId;
     m_Nodes[node].OwnerId    = teamId;
     m_Nodes[node].PrevState  = m_Nodes[node].State;

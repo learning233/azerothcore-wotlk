@@ -23,7 +23,8 @@
 #include "WorldStateDefines.h"
 
 #define BG_AV_CAPTIME                   240000  //4:00
-#define BG_AV_SNOWFALL_FIRSTCAP         300000  //5:00 but i also have seen 4:05
+// 3.3.5a（自 2.4.0 起）雪落墓地首次争夺与其余节点一致均为 4 分钟（240s）
+#define BG_AV_SNOWFALL_FIRSTCAP         240000  //4:00
 
 #define BG_AV_SCORE_INITIAL_POINTS      (sWorld->getIntConfig(CONFIG_BATTLEGROUND_ALTERAC_REINFORCEMENTS)) // Blizzlike default is 600
 #define SEND_MSG_NEAR_LOSE              120
