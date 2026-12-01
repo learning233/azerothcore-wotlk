@@ -1265,8 +1265,6 @@ namespace
         {
             item->ClearEnchantment(encSlot);
         }
-        if (encSlot == PERM_ENCHANTMENT_SLOT)
-            item->SetState(ITEM_CHANGED, player);
     }
 
     char const* SlotLabelZh(uint32 slot)
@@ -1283,6 +1281,8 @@ namespace
     bool IsTwoHandMeleeWeapon(ItemTemplate const* proto)
     {
         if (!proto || proto->Class != ITEM_CLASS_WEAPON)
+            return false;
+        if (proto->SubClass == ITEM_SUBCLASS_WEAPON_FISHING_POLE)
             return false;
         if (proto->InventoryType == INVTYPE_2HWEAPON)
             return true;
@@ -1500,6 +1500,18 @@ namespace
                 {
                     ChatHandler(player->GetSession()).SendSysMessage("未知灌魔类型，可用：windfury / flametongue / frostbrand / earthliving / rockbiter / clear");
                     return true;
+                }
+                // 对齐 Spell::EffectEnchantItemTmp：石化武器 4 级按元素武器天赋加成映射不同附魔 ID
+                if (imbueType == "rockbiter")
+                {
+                    if (SpellInfo const* rbBase = sSpellMgr->GetSpellInfo(10399))
+                    {
+                        int32 dmg = player->CalculateSpellDamage(player, rbBase, EFFECT_1);
+                        uint32 rbSpellId = (dmg >= 11) ? 36760u : (dmg == 10 ? 36758u : 36761u);
+                        if (SpellInfo const* rbRank = sSpellMgr->GetSpellInfo(rbSpellId))
+                            if (uint32 scaledId = rbRank->Effects[0].MiscValue)
+                                enchantId = scaledId;
+                    }
                 }
             }
 
