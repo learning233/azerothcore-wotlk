@@ -12,3 +12,5 @@ WobBootstrap.RefreshMode = topup
 # 猎人不再分配默认宠物；登录时由 AC 按 character_pet.slot=0 恢复上次出战宠物。
 WobBootstrap.GlyphLibrary = 1
 WobBootstrap.StablePanel = 1
+# 野外（大世界地图、非战场/副本）脱战时直接秒退回角色选择，不等 20 秒。
+WobBootstrap.InstantWorldLogout = 1

@@ -1,4 +1,5 @@
 #include "Bag.h"
+#include "CharacterPackets.h"
 #include "Chat.h"
 #include "Config.h"
 #include "DatabaseEnv.h"
@@ -7,11 +8,13 @@
 #include "GameTime.h"
 #include "Item.h"
 #include "Log.h"
+#include "Map.h"
 #include "ObjectMgr.h"
 #include "Opcodes.h"
 #include "Optional.h"
 #include "Pet.h"
 #include "Player.h"
+#include "RBAC.h"
 #include "ScriptMgr.h"
 #include "SharedDefines.h"
 #include "SpellAuraDefines.h"
@@ -41,6 +44,7 @@ namespace
         std::string refreshMode = "topup";
         bool glyphLibrary = true;
         bool stablePanel = true;
+        bool instantWorldLogout = true;
     };
 
     WobBootstrapConfig LoadConfig()
@@ -50,6 +54,7 @@ namespace
         c.refreshMode = sConfigMgr->GetOption<std::string>("WobBootstrap.RefreshMode", "topup");
         c.glyphLibrary = sConfigMgr->GetOption<bool>("WobBootstrap.GlyphLibrary", true);
         c.stablePanel = sConfigMgr->GetOption<bool>("WobBootstrap.StablePanel", true);
+        c.instantWorldLogout = sConfigMgr->GetOption<bool>("WobBootstrap.InstantWorldLogout", true);
         return c;
     }
 
@@ -1576,6 +1581,58 @@ namespace
             ChatHandler(session).SendSysMessage(reason);
     }
 
+    // 野外（MAP_COMMON、非战场/竞技场/副本）脱战且无阻断状态时直接秒退回角色选择，
+    // 其余场景交回核心 HandleLogoutRequestOpcode 原样处理（战斗报错或 20 秒倒计时）。
+    bool HandleInstantWorldLogout(WorldSession* session)
+    {
+        WobBootstrapConfig const cfg = LoadConfig();
+        if (!cfg.enabled || !cfg.instantWorldLogout)
+            return true;
+
+        Player* player = session->GetPlayer();
+        if (!player || !player->IsInWorld())
+            return true;
+
+        // 已满足核心原生秒退条件时交回核心处理，保持日志与逻辑完全一致。
+        if (session->HasPermission(rbac::RBAC_PERM_INSTANT_LOGOUT)
+            || (player->HasPlayerFlag(PLAYER_FLAGS_RESTING) && !player->IsInCombat())
+            || player->IsInFlight())
+        {
+            return true;
+        }
+
+        Map const* map = player->GetMap();
+        if (!map || !map->IsWorldMap() || player->InBattleground())
+            return true;
+
+        AreaTableEntry const* area = sAreaTableStore.LookupEntry(player->GetAreaId());
+        bool const preventAfkSanctuaryLogout = sWorld->getIntConfig(CONFIG_AFK_PREVENT_LOGOUT) == 1
+            && player->isAFK() && area && area->IsSanctuary();
+        bool const preventAfkLogout = (sWorld->getIntConfig(CONFIG_AFK_PREVENT_LOGOUT) == 2
+            || session->HasAccountFlag(ACCOUNT_FLAG_NOKICK)) && player->isAFK();
+
+        if (player->IsInCombat()
+            || player->m_movementInfo.HasMovementFlag(MOVEMENTFLAG_FALLING | MOVEMENTFLAG_FALLING_FAR)
+            || preventAfkSanctuaryLogout
+            || preventAfkLogout
+            || player->duel
+            || player->HasAura(9454))
+        {
+            return true;
+        }
+
+        if (ObjectGuid lguid = player->GetLootGUID())
+            session->DoLootRelease(lguid);
+
+        WorldPackets::Character::LogoutResponse logoutResponse;
+        logoutResponse.LogoutResult = 0;
+        logoutResponse.Instant = true;
+        session->SendPacket(logoutResponse.Write());
+
+        session->LogoutPlayer(true);
+        return false;
+    }
+
     class WobBootstrapServerScript : public ServerScript
     {
     public:
@@ -1588,6 +1645,9 @@ namespace
                 return true;
 
             uint16 const opcode = packet.GetOpcode();
+            if (opcode == CMSG_LOGOUT_REQUEST)
+                return HandleInstantWorldLogout(session);
+
             if (opcode != CMSG_STABLE_PET &&
                 opcode != CMSG_UNSTABLE_PET &&
                 opcode != CMSG_STABLE_SWAP_PET)
