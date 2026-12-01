@@ -241,6 +241,12 @@ namespace
             if (quest->GetRequiredClasses() && player->SatisfyQuestClass(quest, false))
                 player->learnQuestRewardedSpells(quest);
         }
+
+        // 任务 12619 奖励法术 53431 触发学习 53428（符文熔铸），但 AC 的
+        // learnQuestRewardedSpells 会主动跳过 SPELL_EFFECT_TRADE_SKILL。
+        // 登录时补齐 53428 与符文熔铸技能线，保证技能书/符文体系完整。
+        if (player->getClass() == CLASS_DEATH_KNIGHT && !player->HasSpell(53428))
+            player->learnSpell(53428, false);
     }
 
     // 专业只学阶位法术（学徒/大师级等）+ 拉满数值，不学制造配方：
@@ -428,6 +434,31 @@ namespace
                      "[mod-wob-bootstrap] 已允许变身法术 {} (骷髅) 乘骑",
                      SPELL_NOGGENFOGGER_SKELETON);
         }
+    }
+
+    // 解除 DK 10 种符文熔铸法术的「符文熔炉」(RequiresSpellFocus=1552) 限制，
+    // 使 DK 在战场内也可直接施放符文熔铸。
+    void PatchRuneforgeSpellInfos()
+    {
+        constexpr std::array<uint32, 10> RUNEFORGE_SPELLS = {{
+            53323u, 53331u, 53341u, 53342u, 53343u,
+            53344u, 54446u, 54447u, 62158u, 70164u,
+        }};
+        uint32 patched = 0;
+        for (uint32 spellId : RUNEFORGE_SPELLS)
+        {
+            if (SpellInfo* info = const_cast<SpellInfo*>(sSpellMgr->GetSpellInfo(spellId)))
+            {
+                if (info->RequiresSpellFocus != 0)
+                {
+                    info->RequiresSpellFocus = 0;
+                    ++patched;
+                }
+            }
+        }
+        LOG_INFO("module",
+                 "[mod-wob-bootstrap] 已解除 {} 条 DK 符文熔铸法术的熔炉前置",
+                 patched);
     }
 
     // 登录免费修满存量耐久损伤（耐久损失已在服务端 conf 全关，之后不再掉）
@@ -1205,6 +1236,95 @@ namespace
         SendStableList(player);
     }
 
+    bool CanModifyEnchant(Player* player, char const* actionLabel)
+    {
+        if (!player->IsAlive())
+        {
+            ChatHandler(player->GetSession()).SendSysMessage(
+                Acore::StringFormat("死亡状态下无法{}。", actionLabel));
+            return false;
+        }
+        if (player->IsInCombat())
+        {
+            ChatHandler(player->GetSession()).SendSysMessage(
+                Acore::StringFormat("战斗中无法{}。", actionLabel));
+            return false;
+        }
+        return true;
+    }
+
+    void ApplySlotEnchant(Player* player, Item* item, EnchantmentSlot encSlot, uint32 enchantId, uint32 durationMs)
+    {
+        player->ApplyEnchantment(item, encSlot, false);
+        if (enchantId > 0)
+        {
+            item->SetEnchantment(encSlot, enchantId, durationMs, 0, player->GetGUID());
+            player->ApplyEnchantment(item, encSlot, true);
+        }
+        else
+        {
+            item->ClearEnchantment(encSlot);
+        }
+        if (encSlot == PERM_ENCHANTMENT_SLOT)
+            item->SetState(ITEM_CHANGED, player);
+    }
+
+    char const* SlotLabelZh(uint32 slot)
+    {
+        switch (slot)
+        {
+            case EQUIPMENT_SLOT_MAINHAND: return "主手";
+            case EQUIPMENT_SLOT_OFFHAND: return "副手";
+            case EQUIPMENT_SLOT_RANGED: return "远程";
+            default: return "装备";
+        }
+    }
+
+    bool IsTwoHandMeleeWeapon(ItemTemplate const* proto)
+    {
+        if (!proto || proto->Class != ITEM_CLASS_WEAPON)
+            return false;
+        if (proto->InventoryType == INVTYPE_2HWEAPON)
+            return true;
+        return proto->SubClass == ITEM_SUBCLASS_WEAPON_AXE2 ||
+               proto->SubClass == ITEM_SUBCLASS_WEAPON_MACE2 ||
+               proto->SubClass == ITEM_SUBCLASS_WEAPON_POLEARM ||
+               proto->SubClass == ITEM_SUBCLASS_WEAPON_SWORD2 ||
+               proto->SubClass == ITEM_SUBCLASS_WEAPON_STAFF;
+    }
+
+    bool IsMeleeOrCasterWeapon(ItemTemplate const* proto)
+    {
+        if (!proto || proto->Class != ITEM_CLASS_WEAPON)
+            return false;
+        switch (proto->SubClass)
+        {
+            case ITEM_SUBCLASS_WEAPON_BOW:
+            case ITEM_SUBCLASS_WEAPON_GUN:
+            case ITEM_SUBCLASS_WEAPON_THROWN:
+            case ITEM_SUBCLASS_WEAPON_CROSSBOW:
+            case ITEM_SUBCLASS_WEAPON_WAND:
+            case ITEM_SUBCLASS_WEAPON_FISHING_POLE:
+                return false;
+            default:
+                return true;
+        }
+    }
+
+    bool IsRangedGunBowCrossbow(ItemTemplate const* proto)
+    {
+        if (!proto || proto->Class != ITEM_CLASS_WEAPON)
+            return false;
+        return proto->SubClass == ITEM_SUBCLASS_WEAPON_BOW ||
+               proto->SubClass == ITEM_SUBCLASS_WEAPON_GUN ||
+               proto->SubClass == ITEM_SUBCLASS_WEAPON_CROSSBOW;
+    }
+
+    bool IsShieldItem(ItemTemplate const* proto)
+    {
+        return proto && proto->Class == ITEM_CLASS_ARMOR && proto->SubClass == ITEM_SUBCLASS_ARMOR_SHIELD;
+    }
+
     bool HandleWobCommand(Player* player, std::string const& msg)
     {
         WobBootstrapConfig cfg = LoadConfig();
@@ -1273,11 +1393,8 @@ namespace
                 ChatHandler(player->GetSession()).SendSysMessage("只有盗贼可以涂抹毒药。");
                 return true;
             }
-            if (player->IsInCombat())
-            {
-                ChatHandler(player->GetSession()).SendSysMessage("战斗中无法涂抹毒药。");
+            if (!CanModifyEnchant(player, "涂抹毒药"))
                 return true;
-            }
 
             uint32 slot = 0;
             std::string poisonType;
@@ -1288,64 +1405,326 @@ namespace
             }
 
             Item* weapon = player->GetItemByPos(INVENTORY_SLOT_BAG_0, static_cast<uint8>(slot));
-            if (!weapon || !weapon->GetTemplate() || weapon->GetTemplate()->Class != ITEM_CLASS_WEAPON)
+            if (!weapon || !IsMeleeOrCasterWeapon(weapon->GetTemplate()))
             {
                 ChatHandler(player->GetSession()).SendSysMessage("目标槽位没有装备可用武器。");
                 return true;
             }
 
+            struct PoisonDef { char const* key; uint32 enchantId; char const* name; };
+            static constexpr std::array<PoisonDef, 5> POISONS = {{
+                { "wound",     3773u, "致伤药膏 VII" },
+                { "deadly",    3771u, "致命药膏 IX" },
+                { "instant",   3769u, "速效药膏 IX" },
+                { "crippling", 22u,   "减速药膏" },
+                { "mind",      35u,   "麻痹药膏" },
+            }};
+
             uint32 enchantId = 0;
-            std::string poisonName;
-            if (poisonType == "wound")
+            char const* poisonName = nullptr;
+            if (poisonType != "clear")
             {
-                enchantId = 3773; // 致伤药膏 VII
-                poisonName = "致伤药膏 VII";
+                for (PoisonDef const& p : POISONS)
+                {
+                    if (poisonType == p.key)
+                    {
+                        enchantId = p.enchantId;
+                        poisonName = p.name;
+                        break;
+                    }
+                }
+                if (!enchantId)
+                {
+                    ChatHandler(player->GetSession()).SendSysMessage("未知毒药类型，可用：wound / deadly / instant / crippling / mind / clear");
+                    return true;
+                }
             }
-            else if (poisonType == "deadly")
-            {
-                enchantId = 3771; // 致命药膏 IX
-                poisonName = "致命药膏 IX";
-            }
-            else if (poisonType == "instant")
-            {
-                enchantId = 3769; // 速效药膏 IX
-                poisonName = "速效药膏 IX";
-            }
-            else if (poisonType == "crippling")
-            {
-                enchantId = 22;   // 减速药膏
-                poisonName = "减速药膏";
-            }
-            else if (poisonType == "mind")
-            {
-                enchantId = 35;   // 麻痹药膏
-                poisonName = "麻痹药膏";
-            }
-            else if (poisonType == "clear")
-            {
-                enchantId = 0;
-            }
+
+            ApplySlotEnchant(player, weapon, TEMP_ENCHANTMENT_SLOT, enchantId, 3600 * 1000);
+            if (enchantId > 0)
+                ChatHandler(player->GetSession()).SendSysMessage(
+                    Acore::StringFormat("已为{}武器涂抹【{}】（持续 1 小时）。", SlotLabelZh(slot), poisonName));
             else
+                ChatHandler(player->GetSession()).SendSysMessage(
+                    Acore::StringFormat("已清除{}武器的临时附魔/涂毒。", SlotLabelZh(slot)));
+            return true;
+        }
+        if (cmd == "wob_imbue")
+        {
+            if (player->getClass() != CLASS_SHAMAN)
             {
-                ChatHandler(player->GetSession()).SendSysMessage("未知毒药类型，可用：wound / deadly / instant / crippling / mind / clear");
+                ChatHandler(player->GetSession()).SendSysMessage("只有萨满祭司可以使用武器灌魔。");
+                return true;
+            }
+            if (!CanModifyEnchant(player, "切换武器灌魔"))
+                return true;
+
+            uint32 slot = 0;
+            std::string imbueType;
+            if (!(iss >> slot >> imbueType) || (slot != EQUIPMENT_SLOT_MAINHAND && slot != EQUIPMENT_SLOT_OFFHAND))
+            {
+                ChatHandler(player->GetSession()).SendSysMessage("用法：wob_imbue <15|16> <windfury|flametongue|frostbrand|earthliving|rockbiter|clear>");
                 return true;
             }
 
-            player->ApplyEnchantment(weapon, TEMP_ENCHANTMENT_SLOT, false);
-            std::string const slotDesc = (slot == EQUIPMENT_SLOT_MAINHAND) ? "主手" : "副手";
+            Item* weapon = player->GetItemByPos(INVENTORY_SLOT_BAG_0, static_cast<uint8>(slot));
+            if (!weapon || !IsMeleeOrCasterWeapon(weapon->GetTemplate()))
+            {
+                ChatHandler(player->GetSession()).SendSysMessage("目标槽位没有装备可用武器。");
+                return true;
+            }
+
+            struct ImbueDef { char const* key; uint32 enchantId; char const* name; };
+            static constexpr std::array<ImbueDef, 5> IMBUES = {{
+                { "windfury",    3787u, "风怒武器" },
+                { "flametongue", 3781u, "火舌武器" },
+                { "frostbrand",  3784u, "冰封武器" },
+                { "earthliving", 3350u, "大地生命武器" },
+                { "rockbiter",   3031u, "石化武器" },
+            }};
+
+            uint32 enchantId = 0;
+            char const* imbueName = nullptr;
+            if (imbueType != "clear")
+            {
+                for (ImbueDef const& im : IMBUES)
+                {
+                    if (imbueType == im.key)
+                    {
+                        enchantId = im.enchantId;
+                        imbueName = im.name;
+                        break;
+                    }
+                }
+                if (!enchantId)
+                {
+                    ChatHandler(player->GetSession()).SendSysMessage("未知灌魔类型，可用：windfury / flametongue / frostbrand / earthliving / rockbiter / clear");
+                    return true;
+                }
+            }
+
+            ApplySlotEnchant(player, weapon, TEMP_ENCHANTMENT_SLOT, enchantId, 1800 * 1000);
             if (enchantId > 0)
-            {
-                weapon->SetEnchantment(TEMP_ENCHANTMENT_SLOT, enchantId, 3600 * 1000, 0, player->GetGUID());
-                player->ApplyEnchantment(weapon, TEMP_ENCHANTMENT_SLOT, true);
                 ChatHandler(player->GetSession()).SendSysMessage(
-                    Acore::StringFormat("已为{}武器涂抹【{}】（持续 1 小时）。", slotDesc, poisonName));
-            }
+                    Acore::StringFormat("已为{}武器附魔【{}】（持续 30 分钟）。", SlotLabelZh(slot), imbueName));
             else
-            {
-                weapon->ClearEnchantment(TEMP_ENCHANTMENT_SLOT);
                 ChatHandler(player->GetSession()).SendSysMessage(
-                    Acore::StringFormat("已清除{}武器的临时附魔/涂毒。", slotDesc));
+                    Acore::StringFormat("已清除{}武器的武器灌魔。", SlotLabelZh(slot)));
+            return true;
+        }
+        if (cmd == "wob_rune")
+        {
+            if (player->getClass() != CLASS_DEATH_KNIGHT)
+            {
+                ChatHandler(player->GetSession()).SendSysMessage("只有死亡骑士可以熔铸符文。");
+                return true;
             }
+            if (!CanModifyEnchant(player, "熔铸符文"))
+                return true;
+
+            uint32 slot = 0;
+            std::string runeType;
+            if (!(iss >> slot >> runeType) || (slot != EQUIPMENT_SLOT_MAINHAND && slot != EQUIPMENT_SLOT_OFFHAND))
+            {
+                ChatHandler(player->GetSession()).SendSysMessage("用法：wob_rune <15|16> <rune|clear>");
+                return true;
+            }
+
+            Item* weapon = player->GetItemByPos(INVENTORY_SLOT_BAG_0, static_cast<uint8>(slot));
+            if (!weapon || !IsMeleeOrCasterWeapon(weapon->GetTemplate()))
+            {
+                ChatHandler(player->GetSession()).SendSysMessage("目标槽位没有装备可用武器。");
+                return true;
+            }
+
+            struct RuneDef { char const* key; uint32 spellId; char const* name; };
+            static constexpr std::array<RuneDef, 10> RUNES = {{
+                { "fallen_crusader", 53344u, "堕落十字军符文" },
+                { "razorice",        53343u, "冰锋符文" },
+                { "cinderglacier",   53341u, "灰烬冰河符文" },
+                { "lichbane",        53331u, "巫妖斩除符文" },
+                { "swordshattering", 53323u, "裂刃符文" },
+                { "spellshattering", 53342u, "法术碎裂符文" },
+                { "gargoyle",        62158u, "石肤石像鬼符文" },
+                { "swordbreaking",   54446u, "破刃符文" },
+                { "spellbreaking",   54447u, "法术阻断符文" },
+                { "nerubian",        70164u, "蛛魔甲壳符文" },
+            }};
+
+            uint32 enchantId = 0;
+            char const* runeName = nullptr;
+            if (runeType != "clear")
+            {
+                uint32 runeSpellId = 0;
+                for (RuneDef const& r : RUNES)
+                {
+                    if (runeType == r.key)
+                    {
+                        runeSpellId = r.spellId;
+                        runeName = r.name;
+                        break;
+                    }
+                }
+                SpellInfo const* runeSpell = runeSpellId ? sSpellMgr->GetSpellInfo(runeSpellId) : nullptr;
+                if (!runeSpell)
+                {
+                    ChatHandler(player->GetSession()).SendSysMessage("未知符文类型。");
+                    return true;
+                }
+                if (!weapon->IsFitToSpellRequirements(runeSpell))
+                {
+                    ChatHandler(player->GetSession()).SendSysMessage(
+                        Acore::StringFormat("当前{}武器类型不适用【{}】（注意单/双手限制）。", SlotLabelZh(slot), runeName));
+                    return true;
+                }
+                enchantId = runeSpell->Effects[0].MiscValue;
+                if (!enchantId || !sSpellItemEnchantmentStore.LookupEntry(enchantId))
+                {
+                    ChatHandler(player->GetSession()).SendSysMessage("符文附魔数据异常。");
+                    return true;
+                }
+            }
+
+            ApplySlotEnchant(player, weapon, PERM_ENCHANTMENT_SLOT, enchantId, 0);
+            if (enchantId > 0)
+                ChatHandler(player->GetSession()).SendSysMessage(
+                    Acore::StringFormat("已为{}武器熔铸【{}】。", SlotLabelZh(slot), runeName));
+            else
+                ChatHandler(player->GetSession()).SendSysMessage(
+                    Acore::StringFormat("已清除{}武器的永久附魔/符文。", SlotLabelZh(slot)));
+            return true;
+        }
+        if (cmd == "wob_enchant")
+        {
+            if (!CanModifyEnchant(player, "更换装备附魔"))
+                return true;
+
+            uint32 slot = 0;
+            std::string arg;
+            if (!(iss >> slot >> arg) ||
+                (slot != EQUIPMENT_SLOT_MAINHAND && slot != EQUIPMENT_SLOT_OFFHAND && slot != EQUIPMENT_SLOT_RANGED))
+            {
+                ChatHandler(player->GetSession()).SendSysMessage("用法：wob_enchant <15|16|17> <enchantId|clear>");
+                return true;
+            }
+
+            Item* item = player->GetItemByPos(INVENTORY_SLOT_BAG_0, static_cast<uint8>(slot));
+            ItemTemplate const* proto = item ? item->GetTemplate() : nullptr;
+            if (!item || !proto)
+            {
+                ChatHandler(player->GetSession()).SendSysMessage("目标槽位没有已装备的物品。");
+                return true;
+            }
+
+            if (arg == "clear")
+            {
+                ApplySlotEnchant(player, item, PERM_ENCHANTMENT_SLOT, 0, 0);
+                ChatHandler(player->GetSession()).SendSysMessage(
+                    Acore::StringFormat("已清除{}的永久附魔。", SlotLabelZh(slot)));
+                return true;
+            }
+
+            uint32 enchantId = 0;
+            try
+            {
+                size_t pos = 0;
+                unsigned long parsed = std::stoul(arg, &pos, 10);
+                if (pos != arg.size() || parsed == 0)
+                    throw std::invalid_argument("bad");
+                enchantId = static_cast<uint32>(parsed);
+            }
+            catch (...)
+            {
+                ChatHandler(player->GetSession()).SendSysMessage("用法：wob_enchant <15|16|17> <enchantId|clear>");
+                return true;
+            }
+
+            enum class EnchantTarget : uint8
+            {
+                MeleeAny,
+                Melee2H,
+                Staff,
+                Shield,
+                Ranged,
+            };
+            struct WhitelistEnchant { uint32 id; EnchantTarget target; char const* name; };
+            static constexpr std::array<WhitelistEnchant, 24> ENCHANTS = {{
+                // 通用近战/法系单双手武器
+                { 3789u, EnchantTarget::MeleeAny, "狂暴" },
+                { 3788u, EnchantTarget::MeleeAny, "精确 (+25命中/+25爆击)" },
+                { 3731u, EnchantTarget::MeleeAny, "泰坦神铁武器链" },
+                { 3833u, EnchantTarget::MeleeAny, "超强潜能 (+65攻强)" },
+                { 3851u, EnchantTarget::MeleeAny, "泰坦护卫 (+50耐力)" },
+                { 3241u, EnchantTarget::MeleeAny, "生命护卫" },
+                { 3239u, EnchantTarget::MeleeAny, "破冰" },
+                { 2673u, EnchantTarget::MeleeAny, "猫鼬" },
+                { 3225u, EnchantTarget::MeleeAny, "斩杀" },
+                { 3790u, EnchantTarget::MeleeAny, "黑魔法" },
+                { 3834u, EnchantTarget::MeleeAny, "极效法术能量 (+63法强)" },
+                { 3844u, EnchantTarget::MeleeAny, "优异精神 (+45精神)" },
+                { 1103u, EnchantTarget::MeleeAny, "优异敏捷 (+26敏捷)" },
+                // 双手武器专用
+                { 3827u, EnchantTarget::Melee2H,  "杀戮 (+110攻强)" },
+                { 2670u, EnchantTarget::Melee2H,  "特效敏捷 (+35敏捷)" },
+                // 法杖专用
+                { 3854u, EnchantTarget::Staff,    "强效法术能量 (+81法强)" },
+                // 盾牌（副手）
+                { 1128u, EnchantTarget::Shield,   "盾牌 - 强效智力 (+25智力)" },
+                { 1952u, EnchantTarget::Shield,   "盾牌 - 防御 (+20防御等级)" },
+                { 1071u, EnchantTarget::Shield,   "盾牌 - 特效耐力 (+18耐力)" },
+                { 3229u, EnchantTarget::Shield,   "盾牌 - 韧性 (+12韧性)" },
+                { 3748u, EnchantTarget::Shield,   "泰坦神铁盾刺 (45-67)" },
+                // 远程（弓/枪/弩）
+                { 3608u, EnchantTarget::Ranged,   "寻心者瞄准镜 (+40远程爆击)" },
+                { 3607u, EnchantTarget::Ranged,   "阳炎瞄准镜 (+40远程急速)" },
+                { 3843u, EnchantTarget::Ranged,   "钻石折射瞄准镜 (+15伤害)" },
+            }};
+
+            WhitelistEnchant const* found = nullptr;
+            for (WhitelistEnchant const& e : ENCHANTS)
+            {
+                if (e.id == enchantId)
+                {
+                    found = &e;
+                    break;
+                }
+            }
+            if (!found || !sSpellItemEnchantmentStore.LookupEntry(enchantId))
+            {
+                ChatHandler(player->GetSession()).SendSysMessage("该附魔不在 80 级精选白名单内。");
+                return true;
+            }
+
+            bool ok = false;
+            switch (found->target)
+            {
+                case EnchantTarget::MeleeAny:
+                    ok = (slot == EQUIPMENT_SLOT_MAINHAND || slot == EQUIPMENT_SLOT_OFFHAND) && IsMeleeOrCasterWeapon(proto);
+                    break;
+                case EnchantTarget::Melee2H:
+                    ok = (slot == EQUIPMENT_SLOT_MAINHAND || slot == EQUIPMENT_SLOT_OFFHAND) && IsTwoHandMeleeWeapon(proto);
+                    break;
+                case EnchantTarget::Staff:
+                    ok = (slot == EQUIPMENT_SLOT_MAINHAND || slot == EQUIPMENT_SLOT_OFFHAND) &&
+                         proto->Class == ITEM_CLASS_WEAPON && proto->SubClass == ITEM_SUBCLASS_WEAPON_STAFF;
+                    break;
+                case EnchantTarget::Shield:
+                    ok = (slot == EQUIPMENT_SLOT_OFFHAND) && IsShieldItem(proto);
+                    break;
+                case EnchantTarget::Ranged:
+                    ok = (slot == EQUIPMENT_SLOT_RANGED) && IsRangedGunBowCrossbow(proto);
+                    break;
+            }
+            if (!ok)
+            {
+                ChatHandler(player->GetSession()).SendSysMessage(
+                    Acore::StringFormat("当前{}装备类型不适用附魔【{}】。", SlotLabelZh(slot), found->name));
+                return true;
+            }
+
+            ApplySlotEnchant(player, item, PERM_ENCHANTMENT_SLOT, enchantId, 0);
+            ChatHandler(player->GetSession()).SendSysMessage(
+                Acore::StringFormat("已为{}附魔【{}】。", SlotLabelZh(slot), found->name));
             return true;
         }
         if (cmd == "wob_stable" && cfg.stablePanel)
@@ -1445,6 +1824,7 @@ namespace
                 return;
             PatchNoReagentSpellInfos();
             PatchTransformMountSpellInfos();
+            PatchRuneforgeSpellInfos();
         }
     };
 
