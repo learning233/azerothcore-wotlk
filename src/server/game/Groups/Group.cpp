@@ -2294,12 +2294,34 @@ GroupJoinBattlegroundResult Group::CanJoinBattlegroundQueue(Battleground const* 
 
 void Group::DoMinimapPing(ObjectGuid sourceGuid, float mapX, float mapY)
 {
+    Player* source = ObjectAccessor::FindPlayer(sourceGuid);
+    if (!source || !source->IsInWorld())
+        return;
+
     WorldPackets::Misc::MinimapPing minimapPing;
     minimapPing.SourceGuid = sourceGuid;
     minimapPing.MapX = mapX;
     minimapPing.MapY = mapY;
+    WorldPacket const* packet = minimapPing.Write();
 
-    BroadcastPacket(minimapPing.Write(), true, -1, sourceGuid);
+    constexpr float kMinimapPingRadiusSq = 200.0f * 200.0f;
+    uint32 const sourceMapId = source->GetMapId();
+    uint32 const sourceInstanceId = source->GetInstanceId();
+
+    for (GroupReference* itr = GetFirstMember(); itr != nullptr; itr = itr->next())
+    {
+        Player* player = itr->GetSource();
+        if (!player || player->GetGUID() == sourceGuid || player->GetGroup() != this)
+            continue;
+
+        if (!player->IsInWorld() || player->GetMapId() != sourceMapId || player->GetInstanceId() != sourceInstanceId)
+            continue;
+
+        if (player->GetExactDist2dSq(mapX, mapY) > kMinimapPingRadiusSq)
+            continue;
+
+        player->SendDirectMessage(packet);
+    }
 }
 
 //===================================================
