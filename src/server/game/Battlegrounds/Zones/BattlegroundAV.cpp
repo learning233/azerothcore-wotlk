@@ -17,6 +17,7 @@
 
 #include "BattlegroundAV.h"
 #include "BattlegroundMgr.h"
+#include "Chat.h"
 #include "CreatureTextMgr.h"
 #include "Formulas.h"
 #include "GameEventMgr.h"
@@ -26,7 +27,26 @@
 #include "Player.h"
 #include "SpellAuras.h"
 #include "WorldPacket.h"
+#include "WorldSession.h"
 #include "WorldStatePackets.h"
+
+namespace
+{
+void YellLocalizedToAll(BattlegroundAV const* bg, Creature* creature, uint8 textGroup, uint32 language)
+{
+    if (!creature)
+        return;
+
+    for (auto const& [guid, player] : bg->GetPlayers())
+    {
+        LocaleConstant locale = player->GetSession() ? player->GetSession()->GetSessionDbLocaleIndex() : DEFAULT_LOCALE;
+        std::string text = sCreatureTextMgr->GetLocalizedChatString(creature->GetEntry(), creature->getGender(), textGroup, 0, locale);
+        WorldPacket data;
+        ChatHandler::BuildChatPacket(data, CHAT_MSG_MONSTER_YELL, Language(language), creature, player, text);
+        player->SendDirectMessage(&data);
+    }
+}
+}
 
 void BattlegroundAVScore::BuildObjectivesBlock(WorldPacket& data)
 {
@@ -417,21 +437,13 @@ void BattlegroundAV::PostUpdateImpl(uint32 diff)
                 {
                     CastSpellOnTeam(AV_BUFF_A_CAPTAIN, TEAM_ALLIANCE);
                     Creature* creature = GetBGCreature(AV_CPLACE_A_CAPTAIN);
-                    if (creature)
-                    {
-                        std::string creatureText = sCreatureTextMgr->GetLocalizedChatString(creature->GetEntry(), creature->getGender(), 0, 0, DEFAULT_LOCALE);
-                        YellToAll(creature, creatureText.c_str(), LANG_COMMON);
-                    }
+                    YellLocalizedToAll(this, creature, 0, LANG_COMMON);
                 }
                 else
                 {
                     CastSpellOnTeam(AV_BUFF_H_CAPTAIN, TEAM_HORDE);
                     Creature* creature = GetBGCreature(AV_CPLACE_H_CAPTAIN); //TODO: make the captains a dynamic creature
-                    if (creature)
-                    {
-                        std::string creatureText = sCreatureTextMgr->GetLocalizedChatString(creature->GetEntry(), creature->getGender(), 2, 0, DEFAULT_LOCALE);
-                        YellToAll(creature, creatureText.c_str(), LANG_ORCISH);
-                    }
+                    YellLocalizedToAll(this, creature, 2, LANG_ORCISH);
                 }
                 m_CaptainBuffTimer[i] = 120000 + urand(0, 4) * 60000; //as far as i could see, the buff is randomly so i make 2minutes (thats the duration of the buff itself) + 0-4minutes TODO get the right times
             }
@@ -764,10 +776,7 @@ void BattlegroundAV::ChangeMineOwner(uint8 mine, TeamId teamId, bool initial)
         if (mine == AV_SOUTH_MINE) //i think this gets called all the time
         {
             if (Creature* creature = GetBGCreature(AV_CPLACE_MINE_S_3))
-            {
-                std::string creatureText = sCreatureTextMgr->GetLocalizedChatString(creature->GetEntry(), creature->getGender(), 0, 0, DEFAULT_LOCALE);
-                YellToAll(creature, creatureText.c_str(), LANG_UNIVERSAL);
-            }
+                YellLocalizedToAll(this, creature, 0, LANG_UNIVERSAL);
         }
     }
 }
