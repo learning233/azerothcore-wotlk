@@ -1366,6 +1366,63 @@ void BattlegroundQueue::InviteGroupToBG(GroupQueueInfo* ginfo, Battleground* bg,
     }
 }
 
+void BattlegroundQueue::CancelInvitationsForBG(Battleground* bg)
+{
+    if (!bg || !bg->isBattleground())
+        return;
+
+    uint32 const instanceId = bg->GetInstanceID();
+    if (!instanceId)
+        return;
+
+    BattlegroundBracketId const bracketId = bg->GetBracketId();
+    if (bracketId >= MAX_BATTLEGROUND_BRACKETS)
+        return;
+
+    BattlegroundTypeId const bgTypeId = bg->GetBgTypeID();
+    BattlegroundQueueTypeId const bgQueueTypeId = BattlegroundMgr::BGQueueTypeId(bgTypeId, bg->GetArenaType());
+    Battleground* bgTemplate = sBattlegroundMgr->GetBattlegroundTemplate(bgTypeId);
+    uint32 const nowMs = GameTime::GetGameTimeMS().count();
+    bool requeued = false;
+
+    for (uint32 groupType = 0; groupType < BG_QUEUE_MAX; ++groupType)
+    {
+        for (GroupQueueInfo* ginfo : m_QueuedGroups[bracketId][groupType])
+        {
+            if (ginfo->IsInvitedToBGInstanceGUID != instanceId)
+                continue;
+
+            ginfo->IsInvitedToBGInstanceGUID = 0;
+            ginfo->RemoveInviteTime = 0;
+            requeued = true;
+
+            uint32 const avgWaitTime = GetAverageQueueWaitTime(ginfo);
+            uint32 const timeInQueue = getMSTimeDiff(ginfo->JoinTime, nowMs);
+
+            for (ObjectGuid const& playerGuid : ginfo->Players)
+            {
+                bg->DecreaseInvitedCount(ginfo->teamId);
+
+                if (Player* player = ObjectAccessor::FindConnectedPlayer(playerGuid))
+                {
+                    player->SetInviteForBattlegroundQueueType(bgQueueTypeId, 0);
+
+                    uint32 const queueSlot = player->GetBattlegroundQueueIndex(bgQueueTypeId);
+                    if (queueSlot < PLAYER_MAX_BATTLEGROUND_QUEUES && bgTemplate)
+                    {
+                        WorldPacket data;
+                        sBattlegroundMgr->BuildBattlegroundStatusPacket(&data, bgTemplate, queueSlot, STATUS_WAIT_QUEUE, avgWaitTime, timeInQueue, ginfo->ArenaType, TEAM_NEUTRAL, ginfo->IsRated);
+                        player->SendDirectMessage(&data);
+                    }
+                }
+            }
+        }
+    }
+
+    if (requeued && bgQueueTypeId != BATTLEGROUND_QUEUE_NONE)
+        sBattlegroundMgr->ScheduleQueueUpdate(0, 0, bgQueueTypeId, bgTypeId, bracketId);
+}
+
 /*********************************************************/
 /***            BATTLEGROUND QUEUE EVENTS              ***/
 /*********************************************************/
@@ -1381,7 +1438,7 @@ bool BGQueueInviteEvent::Execute(uint64 /*e_time*/, uint32 /*p_time*/)
     Battleground* bg = sBattlegroundMgr->GetBattleground(m_BgInstanceGUID, m_BgTypeId);
 
     // if battleground ended, do nothing
-    if (!bg)
+    if (!bg || bg->GetStatus() == STATUS_WAIT_LEAVE)
         return true;
 
     // check if still in queue for this battleground

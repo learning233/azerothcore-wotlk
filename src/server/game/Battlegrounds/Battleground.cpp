@@ -828,6 +828,12 @@ void Battleground::EndBattleground(PvPTeamId winnerTeamId)
 
     RemoveFromBGFreeSlotQueue();
     SetStatus(STATUS_WAIT_LEAVE);
+    if (isBattleground())
+    {
+        BattlegroundQueueTypeId bgQueueTypeId = BattlegroundMgr::BGQueueTypeId(GetBgTypeID(), GetArenaType());
+        if (bgQueueTypeId != BATTLEGROUND_QUEUE_NONE)
+            sBattlegroundMgr->GetBattlegroundQueue(bgQueueTypeId).CancelInvitationsForBG(this);
+    }
     SetWinner(winnerTeamId);
 
     if (winnerTeamId == PVP_TEAM_ALLIANCE)
@@ -1712,6 +1718,12 @@ void Battleground::EndNow()
 {
     RemoveFromBGFreeSlotQueue();
     SetStatus(STATUS_WAIT_LEAVE);
+    if (isBattleground())
+    {
+        BattlegroundQueueTypeId bgQueueTypeId = BattlegroundMgr::BGQueueTypeId(GetBgTypeID(), GetArenaType());
+        if (bgQueueTypeId != BATTLEGROUND_QUEUE_NONE)
+            sBattlegroundMgr->GetBattlegroundQueue(bgQueueTypeId).CancelInvitationsForBG(this);
+    }
     SetEndTime(0);
 }
 

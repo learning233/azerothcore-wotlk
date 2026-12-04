@@ -474,6 +474,13 @@ void WorldSession::HandleBattleFieldPortOpcode(WorldPacket& recvData)
         return;
 
     // safety checks
+    if (action == 1 && bg->GetStatus() != STATUS_WAIT_JOIN && bg->GetStatus() != STATUS_IN_PROGRESS)
+    {
+        LOG_DEBUG("bg.battleground", "CMSG_BATTLEFIELD_PORT {} Bg {} (bgtype {}) is not joinable (status {}); cancelling port.",
+            GetPlayerInfo(), bg->GetInstanceID(), bg->GetBgTypeID(), bg->GetStatus());
+        action = 0;
+    }
+
     if (action == 1 && ginfo.ArenaType == 0)
     {
         // can't join with deserter, check it here right before joining to be sure

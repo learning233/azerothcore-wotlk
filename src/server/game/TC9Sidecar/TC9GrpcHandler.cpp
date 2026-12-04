@@ -320,7 +320,7 @@ BattlegroundErrorCode ToCloud9GrpcHandler::AddPlayersToBattleground(Battleground
     BattlegroundTypeId bgTypeId = BattlegroundTypeId(request->battlegroundTypeID);
 
     Battleground* bg = sBattlegroundMgr->GetBattleground(request->instanceID, BATTLEGROUND_TYPE_NONE);
-    if (!bg)
+    if (!bg || bg->GetStatus() == STATUS_WAIT_LEAVE)
         return BattlegroundErrorBattlegroundNotFound;
 
     for (int i = 0; i < request->alliancePlayersToAddSize; i++)

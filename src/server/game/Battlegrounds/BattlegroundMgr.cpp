@@ -651,6 +651,13 @@ bool BattlegroundMgr::SendToBattleground(Player* player, uint32 instanceId, Batt
 {
     if (Battleground* bg = GetBattleground(instanceId, bgTypeId))
     {
+        if (bg->GetStatus() == STATUS_WAIT_LEAVE)
+        {
+            LOG_DEBUG("bg.battleground", "BattlegroundMgr::SendToBattleground: Instance {} (bgType {}) already ended (STATUS_WAIT_LEAVE); refusing to teleport player {}",
+                instanceId, bgTypeId, player->GetName());
+            return false;
+        }
+
         uint32 mapid = bg->GetMapId();
         Position const* pos = bg->GetTeamStartPosition(player->GetBgTeamId());
 
