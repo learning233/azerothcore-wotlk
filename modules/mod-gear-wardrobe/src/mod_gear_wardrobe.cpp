@@ -6,6 +6,7 @@
 #include "Item.h"
 #include "ObjectMgr.h"
 #include "Player.h"
+#include "ReputationMgr.h"
 #include "ScriptMgr.h"
 #include "SharedDefines.h"
 #include "WorldSession.h"
@@ -77,6 +78,27 @@ namespace
                 for (uint8 slot = 0; slot < container->GetBagSize(); ++slot)
                     slots.push_back({Position(bag, slot), container->GetTemplate(), container->GetItemByPos(slot)});
         return slots;
+    }
+
+    bool CanSatisfyReputation(Player const* player, ItemTemplate const* proto)
+    {
+        if (!proto || !proto->RequiredReputationFaction || proto->RequiredReputationRank >= MAX_REPUTATION_RANK)
+            return false;
+        FactionEntry const* faction = sFactionStore.LookupEntry(proto->RequiredReputationFaction);
+        return faction && player->GetReputationMgr().GetState(faction) != nullptr;
+    }
+
+    void EnsureRequiredReputation(Player* player, ItemTemplate const* proto)
+    {
+        if (!CanSatisfyReputation(player, proto))
+            return;
+        if (uint32(player->GetReputationRank(proto->RequiredReputationFaction)) >= proto->RequiredReputationRank)
+            return;
+        if (FactionEntry const* faction = sFactionStore.LookupEntry(proto->RequiredReputationFaction))
+        {
+            int32 standing = ReputationMgr::ReputationRankToStanding(ReputationRank(proto->RequiredReputationRank));
+            player->GetReputationMgr().SetReputation(faction, static_cast<float>(standing), false, true);
+        }
     }
 
     bool IsMovable(Player* player, Item* item)
@@ -159,6 +181,12 @@ namespace
             case EQUIP_ERR_ITEM_MAX_COUNT_EQUIPPED_SOCKETED:
             case EQUIP_ERR_ITEM_MAX_LIMIT_CATEGORY_EQUIPPED_EXCEEDED:
                 return EQUIP_ERR_OK;
+            case EQUIP_ERR_CANT_EQUIP_REPUTATION:
+                // Wardrobe gear (e.g. ICC Ashen Verdict rings) grants the required
+                // reputation rank in the commit phase before calling EquipItem.
+                if (CanSatisfyReputation(player, proto))
+                    return EQUIP_ERR_OK;
+                break;
             case EQUIP_ERR_CANT_EQUIP_WITH_TWOHANDED:
                 if (slot == EQUIPMENT_SLOT_OFFHAND && current[EQUIPMENT_SLOT_MAINHAND] != main)
                     return EQUIP_ERR_OK;
@@ -320,6 +348,7 @@ namespace
                         player->UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_RECEIVE_EPIC_ITEM, item->GetEntry(), 1);
                     }
                 }
+                EnsureRequiredReputation(player, item->GetTemplate());
                 player->EquipItem(pos, item, true);
             }
         for (auto const& move : toBag)
