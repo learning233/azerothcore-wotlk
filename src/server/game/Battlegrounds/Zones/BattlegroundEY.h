@@ -31,7 +31,7 @@ enum BG_EY_Events
     BG_EY_EVENT_CHECK_CPOINTS       = 4
 };
 
-constexpr Milliseconds BG_EY_FLAG_RESPAWN_TIME         = 10s;
+constexpr Milliseconds BG_EY_FLAG_RESPAWN_TIME         = 21s;
 constexpr Milliseconds BG_EY_FLAG_ON_GROUND_TIME       = 10s;
 constexpr Milliseconds BG_EY_FPOINTS_CHECK_TIME        = 2s;
 constexpr Milliseconds BG_EY_FPOINTS_TICK_TIME         = 2s;
