@@ -316,9 +316,12 @@ void WorldSession::HandleBattlegroundPlayerPositionsOpcode(WorldPacket& /*recvDa
 
     if (ObjectGuid guid = bg->GetFlagPickerGUID(TEAM_HORDE))
     {
-        hordeFlagCarrier = ObjectAccessor::FindPlayer(guid);
-        if (hordeFlagCarrier)
-            ++flagCarrierCount;
+        if (!allianceFlagCarrier || allianceFlagCarrier->GetGUID() != guid)
+        {
+            hordeFlagCarrier = ObjectAccessor::FindPlayer(guid);
+            if (hordeFlagCarrier)
+                ++flagCarrierCount;
+        }
     }
 
     WorldPacket data(MSG_BATTLEGROUND_PLAYER_POSITIONS, 4 + 4 + 16 * flagCarrierCount);
@@ -416,7 +419,8 @@ void WorldSession::HandleBattleFieldPortOpcode(WorldPacket& recvData)
 
     // GetCharm() validates the charmed unit still exists and clears a stale reference,
     // unlike GetCharmGUID(); a despawned vehicle must not permanently block BG entry.
-    if (_player->GetCharm() || _player->IsInCombat())
+    // Only block entering the battleground (action == 1); declining/leaving queue must still work in combat.
+    if (action == 1 && (_player->GetCharm() || _player->IsInCombat()))
     {
         ChatHandler(_player->GetSession()).SendNotification(LANG_YOU_IN_COMBAT);
         return;
@@ -591,11 +595,15 @@ void WorldSession::HandleBattleFieldPortOpcode(WorldPacket& recvData)
             if (!player)
                 continue;
 
+            uint32 memberQueueSlot = player->GetBattlegroundQueueIndex(bgQueueTypeId);
             bgQueue.RemovePlayer(playerGuid, true);
             player->RemoveBattlegroundQueueId(bgQueueTypeId);
 
-            sBattlegroundMgr->BuildBattlegroundStatusPacket(&data, bg, queueSlot, STATUS_NONE, 0, 0, 0, TEAM_NEUTRAL);
-            player->SendDirectMessage(&data);
+            if (memberQueueSlot < PLAYER_MAX_BATTLEGROUND_QUEUES)
+            {
+                sBattlegroundMgr->BuildBattlegroundStatusPacket(&data, bg, memberQueueSlot, STATUS_NONE, 0, 0, 0, TEAM_NEUTRAL);
+                player->SendDirectMessage(&data);
+            }
 
             LOG_DEBUG("bg.battleground", "Battleground: player {} {} left queue for bgtype {}, queue type {}.", player->GetName(), playerGuid.ToString(), bg->GetBgTypeID(), bgQueueTypeId);
         }
