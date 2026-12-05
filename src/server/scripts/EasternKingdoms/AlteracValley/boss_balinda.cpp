@@ -47,6 +47,7 @@ struct boss_balinda : public ScriptedAI
 
     void Reset() override
     {
+        scheduler.CancelAll();
         summons.DespawnAll();
     }
 
@@ -105,7 +106,8 @@ struct boss_balinda : public ScriptedAI
 
     void JustSummoned(Creature* summoned) override
     {
-        summoned->AI()->AttackStart(SelectTarget(SelectTargetMethod::Random, 0, 50, true));
+        if (Unit* target = SelectTarget(SelectTargetMethod::Random, 0, 50, true))
+            summoned->AI()->AttackStart(target);
         summoned->SetFaction(me->GetFaction());
         summons.Summon(summoned);
     }

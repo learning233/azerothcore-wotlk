@@ -15,7 +15,6 @@
  * with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include "BattlegroundAV.h"
 #include "CreatureScript.h"
 #include "ScriptedCreature.h"
 
@@ -54,7 +53,6 @@ public:
         uint32 FrenzyTimer;
         uint32 YellTimer;
         uint32 ResetTimer;
-        bool Attacked;
 
         void Reset() override
         {
@@ -64,7 +62,6 @@ public:
             FrenzyTimer = 6 * IN_MILLISECONDS;
             ResetTimer = 5 * IN_MILLISECONDS;
             YellTimer = urand(20 * IN_MILLISECONDS, 30 * IN_MILLISECONDS); //20 to 30 seconds
-            Attacked = false;
         }
 
         void JustEngagedWith(Unit* /*who*/) override
@@ -76,62 +73,6 @@ public:
         {
             Reset();
             Talk(YELL_RESPAWN);
-        }
-
-        void AttackStart(Unit* victim) override
-        {
-            ScriptedAI::AttackStart(victim);
-
-            if (!Attacked)
-            {
-                Attacked = true;
-
-                // Mini bosses should attack as well
-                if (BattlegroundMap* bgMap = me->GetMap()->ToBattlegroundMap())
-                {
-                    if (Battleground* bg = bgMap->GetBG())
-                    {
-                        for (uint8 i = AV_CPLACE_H_MARSHAL_ICE; i <= AV_CPLACE_H_MARSHAL_WTOWER; ++i)
-                        {
-                            if (Creature* marshall = bg->GetBGCreature(i))
-                            {
-                                if (marshall->IsAIEnabled && !marshall->GetVictim())
-                                {
-                                    marshall->AI()->AttackStart(victim);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        void EnterEvadeMode(EvadeReason why) override
-        {
-            ScriptedAI::EnterEvadeMode(why);
-
-            if (Attacked)
-            {
-                Attacked = false;
-
-                // Evade mini bosses
-                if (BattlegroundMap* bgMap = me->GetMap()->ToBattlegroundMap())
-                {
-                    if (Battleground* bg = bgMap->GetBG())
-                    {
-                        for (uint8 i = AV_CPLACE_H_MARSHAL_ICE; i <= AV_CPLACE_H_MARSHAL_WTOWER; ++i)
-                        {
-                            if (Creature* marshall = bg->GetBGCreature(i))
-                            {
-                                if (marshall->IsAIEnabled && !marshall->IsInEvadeMode())
-                                {
-                                    marshall->AI()->EnterEvadeMode();
-                                }
-                            }
-                        }
-                    }
-                }
-            }
         }
 
         void UpdateAI(uint32 diff) override
@@ -162,7 +103,7 @@ public:
 
             if (FrenzyTimer <= diff)
             {
-                DoCastVictim(SPELL_FRENZY);
+                DoCastSelf(SPELL_FRENZY);
                 FrenzyTimer = urand(20 * IN_MILLISECONDS, 30 * IN_MILLISECONDS);
             }
             else FrenzyTimer -= diff;
@@ -179,7 +120,7 @@ public:
             {
                 if (me->GetDistance2d(me->GetHomePosition().GetPositionX(), me->GetHomePosition().GetPositionY()) > 50)
                 {
-                    ScriptedAI::EnterEvadeMode();
+                    EnterEvadeMode();
                     Talk(YELL_EVADE);
                 }
                 ResetTimer = 5 * IN_MILLISECONDS;

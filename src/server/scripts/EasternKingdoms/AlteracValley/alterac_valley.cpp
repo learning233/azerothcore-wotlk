@@ -15,7 +15,6 @@
  * with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include "BattlegroundAV.h"
 #include "CreatureScript.h"
 #include "ScriptedCreature.h"
 
@@ -78,11 +77,6 @@ SpellPair const _auraPairs[MAX_SPELL_PAIRS] =
     { NPC_ICEBLOOD_WARMASTER,       SPELL_ICEBLOOD_WARMASTER }
 };
 
-enum Factions
-{
-    FACTION_AV_ALLIANCE = 1534
-};
-
 class npc_av_marshal_or_warmaster : public CreatureScript
 {
 public:
@@ -103,62 +97,11 @@ public:
             events.ScheduleEvent(EVENT_CHECK_RESET, 5s);
 
             _hasAura = false;
-            _attacked = false;
         }
 
         void JustRespawned() override
         {
             Reset();
-        }
-
-        void AttackStart(Unit* victim) override
-        {
-            ScriptedAI::AttackStart(victim);
-
-            if (!_attacked)
-            {
-                _attacked = true;
-
-                // Boss should attack as well
-                if (BattlegroundMap* bgMap = me->GetMap()->ToBattlegroundMap())
-                {
-                    if (Battleground* bg = bgMap->GetBG())
-                    {
-                        if (Creature* mainBoss = bg->GetBGCreature((me->GetFaction() == FACTION_AV_ALLIANCE ? AV_CPLACE_A_BOSS : AV_CPLACE_H_BOSS)))
-                        {
-                            if (mainBoss->IsAIEnabled && !mainBoss->GetVictim())
-                            {
-                                mainBoss->AI()->AttackStart(victim);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        void EnterEvadeMode(EvadeReason why) override
-        {
-            ScriptedAI::EnterEvadeMode(why);
-
-            if (_attacked)
-            {
-                _attacked = false;
-
-                // Evade boss
-                if (BattlegroundMap* bgMap = me->GetMap()->ToBattlegroundMap())
-                {
-                    if (Battleground* bg = bgMap->GetBG())
-                    {
-                        if (Creature* mainBoss = bg->GetBGCreature((me->GetFaction() == FACTION_AV_ALLIANCE ? AV_CPLACE_A_BOSS : AV_CPLACE_H_BOSS)))
-                        {
-                            if (mainBoss->IsAIEnabled && !mainBoss->IsInEvadeMode())
-                            {
-                                mainBoss->AI()->EnterEvadeMode();
-                            }
-                        }
-                    }
-                }
-            }
         }
 
         void UpdateAI(uint32 diff) override
@@ -187,7 +130,7 @@ public:
                 {
                     case EVENT_CHARGE_TARGET:
                         DoCastVictim(SPELL_CHARGE);
-                        events.ScheduleEvent(EVENT_CHARGE, 10s, 25s);
+                        events.ScheduleEvent(EVENT_CHARGE_TARGET, 10s, 25s);
                         break;
                     case EVENT_CLEAVE:
                         DoCastVictim(SPELL_CLEAVE);
@@ -210,7 +153,7 @@ public:
                             Position const& _homePosition = me->GetHomePosition();
                             if (me->GetDistance2d(_homePosition.GetPositionX(), _homePosition.GetPositionY()) > 50.0f)
                             {
-                                ScriptedAI::EnterEvadeMode();
+                                EnterEvadeMode();
                                 return;
                             }
                             events.ScheduleEvent(EVENT_CHECK_RESET, 5s);
@@ -225,7 +168,6 @@ public:
     private:
         EventMap events;
         bool _hasAura;
-        bool _attacked;
     };
 
     CreatureAI* GetAI(Creature* creature) const override

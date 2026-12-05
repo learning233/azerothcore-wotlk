@@ -173,15 +173,21 @@ void BattlegroundAV::HandleKillUnit(Creature* unit, Player* killer)
     }
     else if (entry == BG_AV_CreatureInfo[AV_NPC_N_MINE_N_4] || entry == BG_AV_CreatureInfo[AV_NPC_N_MINE_A_4] || entry == BG_AV_CreatureInfo[AV_NPC_N_MINE_H_4])
     {
-        ChangeMineOwner(AV_NORTH_MINE, killer->GetTeamId());
-        UpdatePlayerScore(killer, SCORE_MINES_CAPTURED, 1);
-        killer->KilledMonsterCredit(BG_AV_QUEST_CREDIT_MINE);
+        if (killer)
+        {
+            ChangeMineOwner(AV_NORTH_MINE, killer->GetTeamId());
+            UpdatePlayerScore(killer, SCORE_MINES_CAPTURED, 1);
+            killer->KilledMonsterCredit(BG_AV_QUEST_CREDIT_MINE);
+        }
     }
     else if (entry == BG_AV_CreatureInfo[AV_NPC_S_MINE_N_4] || entry == BG_AV_CreatureInfo[AV_NPC_S_MINE_A_4] || entry == BG_AV_CreatureInfo[AV_NPC_S_MINE_H_4])
     {
-        ChangeMineOwner(AV_SOUTH_MINE, killer->GetTeamId());
-        UpdatePlayerScore(killer, SCORE_MINES_CAPTURED, 1);
-        killer->KilledMonsterCredit(BG_AV_QUEST_CREDIT_MINE);
+        if (killer)
+        {
+            ChangeMineOwner(AV_SOUTH_MINE, killer->GetTeamId());
+            UpdatePlayerScore(killer, SCORE_MINES_CAPTURED, 1);
+            killer->KilledMonsterCredit(BG_AV_QUEST_CREDIT_MINE);
+        }
     }
 }
 
