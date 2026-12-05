@@ -97,7 +97,10 @@ namespace
         if (FactionEntry const* faction = sFactionStore.LookupEntry(proto->RequiredReputationFaction))
         {
             int32 standing = ReputationMgr::ReputationRankToStanding(ReputationRank(proto->RequiredReputationRank));
-            player->GetReputationMgr().SetReputation(faction, static_cast<float>(standing), false, true);
+            ReputationMgr& repMgr = player->GetReputationMgr();
+            repMgr.SetOneFactionReputation(faction, static_cast<float>(standing), false);
+            if (FactionState const* state = repMgr.GetState(faction))
+                repMgr.SendState(state);
         }
     }
 
