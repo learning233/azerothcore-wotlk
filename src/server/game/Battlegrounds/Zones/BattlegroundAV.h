@@ -104,7 +104,7 @@ enum BG_AV_Sounds
 
 enum BG_AV_OTHER_VALUES
 {
-    AV_STATICCPLACE_MAX         = 122,
+    AV_STATICCPLACE_MAX         = 124,
     AV_NORTH_MINE               = 0,
     AV_SOUTH_MINE               = 1,
     AV_MINE_TICK_TIMER          = 45000,
@@ -1445,9 +1445,11 @@ const float BG_AV_StaticCreaturePos[AV_STATICCPLACE_MAX][5] =
     {773.651f, -497.482f, 99.0408f, 2.11185f, 46 }, //14284 - Stormpike Battleguard
     {949.1f, -506.913f, 95.4237f, 3.31613f, 46 }, //14284 - Stormpike Battleguard
     {-1370.9f, -219.793f, 98.4258f, 5.04381f, 47}, //drek thar
+    {-1374.236f, -531.744f, 55.3f, 0.40f, 51 }, //14285 - Frostwolf Battleguard (Horde gate left)
+    {-1367.894f, -538.950f, 55.3f, 1.05f, 51 }, //14285 - Frostwolf Battleguard (Horde gate right)
 };
 
-const uint32 BG_AV_StaticCreatureInfo[51] =
+const uint32 BG_AV_StaticCreatureInfo[52] =
 {
     2225,  // Zora Guthrek
     3343,  // Grelkor
@@ -1500,6 +1502,7 @@ const uint32 BG_AV_StaticCreatureInfo[51] =
     11948, // Vanndar Stormpike
     11947, // Captain Galvangar
     11949, // Captain Balinda Stonehearth
+    14285, // Frostwolf Battleguard
 };
 
 enum BG_AV_Graveyards
