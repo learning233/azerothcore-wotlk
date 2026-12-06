@@ -42,7 +42,7 @@ void YellLocalizedToAll(BattlegroundAV const* bg, Creature* creature, uint8 text
         LocaleConstant locale = player->GetSession() ? player->GetSession()->GetSessionDbLocaleIndex() : DEFAULT_LOCALE;
         std::string text = sCreatureTextMgr->GetLocalizedChatString(creature->GetEntry(), creature->getGender(), textGroup, 0, locale);
         WorldPacket data;
-        ChatHandler::BuildChatPacket(data, CHAT_MSG_MONSTER_YELL, Language(language), creature, player, text);
+        ChatHandler::BuildChatPacket(data, CHAT_MSG_MONSTER_YELL, Language(language), creature, player, text, 0, "", locale);
         player->SendDirectMessage(&data);
     }
 }
@@ -443,7 +443,7 @@ void BattlegroundAV::PostUpdateImpl(uint32 diff)
                 {
                     CastSpellOnTeam(AV_BUFF_A_CAPTAIN, TEAM_ALLIANCE);
                     Creature* creature = GetBGCreature(AV_CPLACE_A_CAPTAIN);
-                    YellLocalizedToAll(this, creature, 0, LANG_COMMON);
+                    YellLocalizedToAll(this, creature, 2, LANG_COMMON);
                 }
                 else
                 {
@@ -1860,7 +1860,7 @@ void BattlegroundAV::ResetBGSubclass()
         m_Team_Scores[i] = BG_AV_SCORE_INITIAL_POINTS;
         m_IsInformedNearVictory[i] = false;
         m_CaptainAlive[i] = true;
-        m_CaptainBuffTimer[i] = 120000 + urand(0, 4) * 60; //as far as i could see, the buff is randomly so i make 2minutes (thats the duration of the buff itself) + 0-4minutes TODO get the right times
+        m_CaptainBuffTimer[i] = 120000 + urand(0, 4) * 60000; //as far as i could see, the buff is randomly so i make 2minutes (thats the duration of the buff itself) + 0-4minutes TODO get the right times
         m_Mine_Owner[i] = TEAM_NEUTRAL;
     }
     for (BG_AV_Nodes i = BG_AV_NODES_FIRSTAID_STATION; i <= BG_AV_NODES_STONEHEART_GRAVE; ++i) //alliance graves
