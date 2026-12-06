@@ -579,6 +579,12 @@ void SmartAI::UpdateAI(uint32 diff)
 
     CheckConditions(diff);
 
+    // Stationary battleground defenders (e.g., AV tower bowmen with UNIT_FLAG_DISABLE_MOVE):
+    // drop any PvE combat reference beyond 80yd even if the threat list is already empty
+    // (e.g., an in-flight arrow landed after evade and left an orphan CombatReference).
+    if (me->GetMap()->IsBattleground() && me->HasUnitFlag(UNIT_FLAG_DISABLE_MOVE) && me->GetCombatManager().HasPvECombat())
+        me->GetCombatManager().EndCombatBeyondRange(80.0f);
+
     bool hasVictim = UpdateVictim();
     GetScript()->OnUpdate(diff);
     UpdatePath(diff);

@@ -2767,6 +2767,10 @@ bool Creature::CanCreatureAttack(Unit const* victim, bool skipDistCheck) const
         if (!IsWithinDist(victim, visibility))
             return false;
 
+        // Stationary battleground defenders (e.g., AV tower bowmen) leash by victim distance (80yd)
+        if (GetMap()->IsBattleground() && HasUnitFlag(UNIT_FLAG_DISABLE_MOVE) && !IsWithinDist(victim, 80.0f))
+            return false;
+
         // pussywizard: don't check distance to home position if recently damaged (allow kiting away from spawnpoint!)
         // xinef: this should include taunt auras
         if (!isWorldBoss() && (GetLastLeashExtensionTime() + GetLeashTimer() > GameTime::GetGameTime().count() || HasTauntAura()))
