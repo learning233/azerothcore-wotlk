@@ -944,11 +944,11 @@ const float BG_AV_CreaturePos[AV_CPLACE_MAX][4] =
     {723.058f, -14.1548f, 50.7046f, 3.40339f}, // north
     {715.691f, -4.72233f, 50.2187f, 3.47321f}, // icewing
     {720.046f, -19.9413f, 50.2187f, 3.36849f}, // stone
-    //horde  (coords not 100% ok)
-    {-1363.99f, -221.99f, 98.4053f, 4.93012f},
-    {-1370.96f, -223.532f, 98.4266f, 4.93012f},
-    {-1378.37f, -228.614f, 99.3546f, 5.38565f},
-    {-1358.02f, -228.998f, 98.868f, 3.87768f},
+    //horde warmasters (symmetric around Drek'Thar on main hall floor)
+    {-1362.843f, -222.308f, 98.4260f, 5.04381f}, // iceblood
+    {-1375.703f, -226.734f, 98.4260f, 5.04381f}, // towerpoint
+    {-1373.884f, -221.877f, 98.4260f, 5.04381f}, // east_fw
+    {-1367.265f, -219.600f, 98.4260f, 5.04381f}, // west_fw
 
     //irondeep mine
     //Irondeep Trogg
