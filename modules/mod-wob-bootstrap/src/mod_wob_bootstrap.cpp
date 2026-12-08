@@ -28,6 +28,7 @@
 
 #include <algorithm>
 #include <array>
+#include <mutex>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -523,11 +524,20 @@ namespace
     // v4: DK 出生地任务全部标记完成，补足 46 点任务天赋（80 级共 71 点）
     constexpr uint32 BOOTSTRAP_VERSION = 4;
 
+    std::mutex g_coreBootstrapMutex;
     std::unordered_set<ObjectGuid::LowType> g_coreBootstrappedThisSession;
-    std::unordered_map<ObjectGuid::LowType, uint32> g_petHappinessCheckTimer;
-    // 脏天赋单次清洗标记：宠物异步加载可能晚于登录钩子，登录那一下可能扑空，
-    // 用每 tick 轮询补一次，洗完即记，下线清除。
-    std::unordered_set<ObjectGuid::LowType> g_petTalentCleaned;
+
+    // 猎人宠物运行时状态（受 g_hunterPetStateMutex 保护，支持 MapUpdate.Threads > 1
+    // 以及网络线程 CanPacketReceive 与地图线程 OnPlayerUpdate 并发访问）：
+    // - happinessCheckTimer: 30 秒快乐度轮询计时器
+    // - talentCleaned: 脏天赋单次清洗标记，洗完即记，换宠/下线清除
+    struct HunterPetRuntimeState
+    {
+        uint32 happinessCheckTimer = 0;
+        bool talentCleaned = false;
+    };
+    std::mutex g_hunterPetStateMutex;
+    std::unordered_map<ObjectGuid::LowType, HunterPetRuntimeState> g_hunterPetState;
 
     bool IsCoreBootstrapped(Player* player)
     {
@@ -548,11 +558,16 @@ namespace
     void EnsureCoreBootstrap(Player* player, bool force = false)
     {
         ObjectGuid::LowType guid = player->GetGUID().GetCounter();
-        if (!force && g_coreBootstrappedThisSession.contains(guid))
-            return;
+        if (!force)
+        {
+            std::lock_guard<std::mutex> lock(g_coreBootstrapMutex);
+            if (g_coreBootstrappedThisSession.contains(guid))
+                return;
+        }
 
         if (!force && IsCoreBootstrapped(player))
         {
+            std::lock_guard<std::mutex> lock(g_coreBootstrapMutex);
             g_coreBootstrappedThisSession.insert(guid);
             return;
         }
@@ -572,7 +587,10 @@ namespace
         player->UpdateSkillsToMaxSkillsForLevel();
         player->SaveToDB(false, false);
         MarkCoreBootstrapped(player);
-        g_coreBootstrappedThisSession.insert(guid);
+        {
+            std::lock_guard<std::mutex> lock(g_coreBootstrapMutex);
+            g_coreBootstrappedThisSession.insert(guid);
+        }
     }
 
     uint32 CountInBackpack(Player* player, uint32 entry)
@@ -1782,7 +1800,10 @@ namespace
                 return true;
 
             // 强制重跑：清掉本进程 guard，并让 EnsureCoreBootstrap 跳过 DB marker 检查。
-            g_coreBootstrappedThisSession.erase(player->GetGUID().GetCounter());
+            {
+                std::lock_guard<std::mutex> lock(g_coreBootstrapMutex);
+                g_coreBootstrappedThisSession.erase(player->GetGUID().GetCounter());
+            }
             EnsureCoreBootstrap(player, true);
             TopUpSupplies(player);
             ApplyBootEnchant(player);
@@ -1906,8 +1927,8 @@ namespace
 
         void OnPlayerLogout(Player* player) override
         {
-            g_petHappinessCheckTimer.erase(player->GetGUID().GetCounter());
-            g_petTalentCleaned.erase(player->GetGUID().GetCounter());
+            std::lock_guard<std::mutex> lock(g_hunterPetStateMutex);
+            g_hunterPetState.erase(player->GetGUID().GetCounter());
         }
 
         void OnPlayerUpdate(Player* player, uint32 diff) override
@@ -1925,25 +1946,38 @@ namespace
             if (player->getClass() != CLASS_HUNTER)
                 return;
 
+            ObjectGuid::LowType const guid = player->GetGUID().GetCounter();
+            bool needTalentClean = false;
+            bool needHappinessCheck = false;
+            {
+                std::lock_guard<std::mutex> lock(g_hunterPetStateMutex);
+                HunterPetRuntimeState& state = g_hunterPetState[guid];
+                needTalentClean = !state.talentCleaned;
+                state.happinessCheckTimer += diff;
+                if (state.happinessCheckTimer >= 30000) // 每 30 秒轮询一次
+                {
+                    state.happinessCheckTimer = 0;
+                    needHappinessCheck = true;
+                }
+            }
+
             // 脏天赋单次兜底：宠物加载晚于登录钩子时，登录那次清洗会扑空，
             // 这里等宠进世界后补洗一次。
-            if (!g_petTalentCleaned.contains(player->GetGUID().GetCounter()))
+            if (needTalentClean)
             {
                 if (Pet* pet = player->GetPet())
                 {
                     if (pet->getPetType() == HUNTER_PET)
                     {
                         CleanIllegitimatePetTalents(pet);
-                        g_petTalentCleaned.insert(player->GetGUID().GetCounter());
+                        std::lock_guard<std::mutex> lock(g_hunterPetStateMutex);
+                        g_hunterPetState[guid].talentCleaned = true;
                     }
                 }
             }
 
-            uint32& timer = g_petHappinessCheckTimer[player->GetGUID().GetCounter()];
-            timer += diff;
-            if (timer >= 30000) // 每 30 秒轮询一次
+            if (needHappinessCheck)
             {
-                timer = 0;
                 if (Pet* pet = player->GetPet())
                 {
                     // 仅当宠物掉出 HAPPY（125% 伤害档位）时才拉回，平时 0 开销零发包
@@ -2104,7 +2138,11 @@ namespace
 
                 // 取出/交换宠物后，下一次 OnPlayerUpdate 重新检查新宠的脏天赋。
                 if (opcode == CMSG_UNSTABLE_PET || opcode == CMSG_STABLE_SWAP_PET)
-                    g_petTalentCleaned.erase(player->GetGUID().GetCounter());
+                {
+                    std::lock_guard<std::mutex> lock(g_hunterPetStateMutex);
+                    if (auto itr = g_hunterPetState.find(player->GetGUID().GetCounter()); itr != g_hunterPetState.end())
+                        itr->second.talentCleaned = false;
+                }
             }
 
             return true;
