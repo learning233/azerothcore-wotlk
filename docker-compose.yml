@@ -9,6 +9,7 @@ services:
   ac-database:
     container_name: ac-database
     image: ${DOCKER_DB_IMAGE:-mysql:8.4}
+    command: ["--performance-schema=OFF"]
     networks:
       - ac-network
     ports:

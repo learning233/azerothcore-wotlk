@@ -1827,7 +1827,11 @@ namespace
             // 2. 开启无限弹药（射击不扣减数量）
             sWorld->setBoolConfig(CONFIG_ENABLE_INFINITEAMMO, true);
 
-            LOG_INFO("module", "[mod-wob-bootstrap] 覆写全局配置：耐久磨损=0 (7项全部置0)，无限弹药=开");
+            // 3. 关闭跨大陆载具（船/飞艇）与冬拥湖（2 = 彻底禁用冬拥湖初始化）
+            sWorld->setBoolConfig(CONFIG_ENABLE_CONTINENT_TRANSPORT, false);
+            sWorld->setIntConfig(CONFIG_WINTERGRASP_ENABLE, 2);
+
+            LOG_INFO("module", "[mod-wob-bootstrap] 覆写全局配置：耐久磨损=0 (7项全部置0)，无限弹药=开，跨大陆载具=关，冬拥湖=2(彻底关闭)");
         }
 
         void OnStartup() override
