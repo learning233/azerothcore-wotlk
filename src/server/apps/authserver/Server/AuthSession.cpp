@@ -216,6 +216,12 @@ void AuthSession::CheckIpCallback(PreparedQueryResult result)
         }
     }
 
+    if (GetReadBuffer().GetActiveSize() > 0)
+    {
+        if (ReadHandler() != SocketReadCallbackResult::KeepReading)
+            return;
+    }
+
     AsyncRead();
 }
 
