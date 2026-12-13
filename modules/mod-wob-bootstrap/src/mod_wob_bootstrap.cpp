@@ -1027,12 +1027,27 @@ namespace
         ChatHandler(player->GetSession()).SendSysMessage("雕文已更新。");
     }
 
-    // 按客户端会话语言（默认兜底 zhCN）解析生物本地化名称，找不到再回退家族名。
+    // 按客户端会话语言解析生物本地化名称，找不到再回退家族名：
+    // - enUS 会话直接取 CreatureTemplate::Name（英文原名在主表，不在 CreatureLocale），
+    //   避免误兜底到 LOCALE_zhCN；
+    // - 非 enUS 会话按 sessionLoc 查 CreatureLocale，缺译时回退 zhCN 再回退英文原名。
     std::string ResolveTamedPetName(Player* player, uint32 entry, CreatureTemplate const* ci)
     {
         std::string name;
         LocaleConstant const sessionLoc = player->GetSession()->GetSessionDbLocaleIndex();
         bool const validLoc = static_cast<uint32>(sessionLoc) < TOTAL_LOCALES;
+        if (sessionLoc == LOCALE_enUS)
+        {
+            if (ci && !ci->Name.empty())
+                return ci->Name;
+            if (ci)
+            {
+                if (CreatureFamilyEntry const* family = sCreatureFamilyStore.LookupEntry(ci->family))
+                    if (family->Name[LOCALE_enUS] && *family->Name[LOCALE_enUS])
+                        return family->Name[LOCALE_enUS];
+            }
+            return name;
+        }
         if (CreatureLocale const* cl = sObjectMgr->GetCreatureLocale(entry))
         {
             if (validLoc)
@@ -1044,12 +1059,15 @@ namespace
         {
             if (CreatureFamilyEntry const* family = sCreatureFamilyStore.LookupEntry(ci->family))
             {
-                if (validLoc && sessionLoc != LOCALE_enUS &&
-                    family->Name[sessionLoc] && *family->Name[sessionLoc])
+                if (validLoc && family->Name[sessionLoc] && *family->Name[sessionLoc])
                     name = family->Name[sessionLoc];
                 else if (family->Name[LOCALE_zhCN] && *family->Name[LOCALE_zhCN])
                     name = family->Name[LOCALE_zhCN];
+                else if (family->Name[LOCALE_enUS] && *family->Name[LOCALE_enUS])
+                    name = family->Name[LOCALE_enUS];
             }
+            if (name.empty() && !ci->Name.empty())
+                name = ci->Name;
         }
         return name;
     }
@@ -1132,8 +1150,8 @@ namespace
             return false;
         }
 
-        // AC CreateBaseAtCreatureInfo 默认写入服务端 DBC 语言的家族名（英文），
-        // 这里改用生物本地化中文名并刷新时间戳，保证出战/兽栏/宠物框一致显示中文。
+        // AC CreateBaseAtCreatureInfo 默认写入服务端 DBC 语言的家族名，
+        // 这里改按客户端会话语言解析生物本地化名并刷新时间戳，保证出战/兽栏/宠物框语言一致。
         std::string localizedName = ResolveTamedPetName(player, entry, ci);
         if (!localizedName.empty())
         {
