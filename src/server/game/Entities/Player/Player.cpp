@@ -12460,10 +12460,30 @@ bool Player::HasItemFitToSpellRequirements(SpellInfo const* spellInfo, Item cons
     {
         case ITEM_CLASS_WEAPON:
             {
-                for (uint8 i = EQUIPMENT_SLOT_MAINHAND; i < EQUIPMENT_SLOT_TABARD; ++i)
-                    if (Item* item = GetUseableItemByPos(INVENTORY_SLOT_BAG_0, i))
-                        if (item != ignoreItem && item->IsFitToSpellRequirements(spellInfo))
-                            return true;
+                bool const reqMainHand = spellInfo->HasAttribute(SPELL_ATTR3_REQUIRES_MAIN_HAND_WEAPON);
+                bool const reqOffHand = spellInfo->HasAttribute(SPELL_ATTR3_REQUIRES_OFF_HAND_WEAPON);
+
+                if (reqMainHand || reqOffHand)
+                {
+                    auto slotFits = [&](uint8 slot) -> bool
+                    {
+                        if (Item* item = GetUseableItemByPos(INVENTORY_SLOT_BAG_0, slot))
+                            if (item != ignoreItem && item->IsFitToSpellRequirements(spellInfo))
+                                return true;
+                        return false;
+                    };
+
+                    if ((!reqMainHand || slotFits(EQUIPMENT_SLOT_MAINHAND)) &&
+                        (!reqOffHand || slotFits(EQUIPMENT_SLOT_OFFHAND)))
+                        return true;
+                }
+                else
+                {
+                    for (uint8 i = EQUIPMENT_SLOT_MAINHAND; i < EQUIPMENT_SLOT_TABARD; ++i)
+                        if (Item* item = GetUseableItemByPos(INVENTORY_SLOT_BAG_0, i))
+                            if (item != ignoreItem && item->IsFitToSpellRequirements(spellInfo))
+                                return true;
+                }
 
                 // Keep active non-passive auras (e.g. Bladestorm) when disarmed
                 if (!spellInfo->IsPassive())

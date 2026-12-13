@@ -606,8 +606,9 @@ bool WorldSession::VerifyMovementInfo(MovementInfo const& movementInfo, Player* 
     }
 
     // rooted mover sent packet without root or moving AND root - ignore, due to client crash possibility
-    if (opcode != CMSG_FORCE_MOVE_UNROOT_ACK)
-        if (mover->IsRooted() && (!movementInfo.HasMovementFlag(MOVEMENTFLAG_ROOT) || movementInfo.HasMovementFlag(MOVEMENTFLAG_MASK_MOVING)))
+    // Allow knockback ack and airborne packets while PENDING_ROOT is active (3.3.5a client downgrades ROOT -> PENDING_ROOT during knockback)
+    if (opcode != CMSG_FORCE_MOVE_UNROOT_ACK && opcode != CMSG_MOVE_KNOCK_BACK_ACK)
+        if (mover->IsRooted() && !movementInfo.HasMovementFlag(MOVEMENTFLAG_PENDING_ROOT) && (!movementInfo.HasMovementFlag(MOVEMENTFLAG_ROOT) || movementInfo.HasMovementFlag(MOVEMENTFLAG_MASK_MOVING)))
             return false;
 
     return true;

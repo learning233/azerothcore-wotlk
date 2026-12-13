@@ -2664,7 +2664,7 @@ public:
     void ClearPendingCanFlyResync() { _pendingCanFlyResync.reset(); }
     void ResyncCanFlyToClient();
 
-    void SetMapChangeOrderCounter() { _mapChangeOrderCounter = GetSession()->GetOrderCounter(); }
+    void SetMapChangeOrderCounter() { _mapChangeOrderCounter = GetSession()->GetOrderCounter(); GetSession()->IncrementOrderCounter(); }
     uint32 GetMapChangeOrderCounter() { return _mapChangeOrderCounter; }
 
     /*********************************************************/
