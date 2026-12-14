@@ -15175,9 +15175,11 @@ void Unit::KnockbackFrom(float x, float y, float speedXY, float speedZ)
         float vcos, vsin;
         GetSinCos(x, y, vsin, vcos);
 
+        uint32 const counter = player->GetSession()->GetOrderCounter();
+
         WorldPacket data(SMSG_MOVE_KNOCK_BACK, (8 + 4 + 4 + 4 + 4 + 4));
         data << GetPackGUID();
-        data << player->GetSession()->GetOrderCounter();        // movement counter
+        data << counter;                                        // movement counter
         data << float(vcos);                                    // x direction
         data << float(vsin);                                    // y direction
         data << float(speedXY);                                 // Horizontal speed
@@ -15186,7 +15188,7 @@ void Unit::KnockbackFrom(float x, float y, float speedXY, float speedZ)
         player->SendDirectMessage(&data);
         player->GetSession()->IncrementOrderCounter();
 
-        player->SetCanKnockback(true);
+        player->AddPendingKnockback(counter);
     }
 }
 
@@ -15265,20 +15267,23 @@ void Unit::JumpTo(float speedXY, float speedZ, bool forward)
     float angle = forward ? 0 : M_PI;
     if (IsCreature())
         GetMotionMaster()->MoveJumpTo(angle, speedXY, speedZ);
-    else
+    else if (Player* player = ToPlayer())
     {
         float vcos = cos(angle + GetOrientation());
         float vsin = std::sin(angle + GetOrientation());
+        uint32 const counter = player->GetSession()->GetOrderCounter();
 
         WorldPacket data(SMSG_MOVE_KNOCK_BACK, (8 + 4 + 4 + 4 + 4 + 4));
         data << GetPackGUID();
-        data << uint32(0);                                      // Sequence
+        data << counter;                                        // Sequence
         data << float(vcos);                                    // x direction
         data << float(vsin);                                    // y direction
         data << float(speedXY);                                 // Horizontal speed
         data << float(-speedZ);                                 // Z Movement speed (vertical)
 
-        ToPlayer()->SendDirectMessage(&data);
+        player->SendDirectMessage(&data);
+        player->GetSession()->IncrementOrderCounter();
+        player->AddPendingKnockback(counter);
     }
 }
 

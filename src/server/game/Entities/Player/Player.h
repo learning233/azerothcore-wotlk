@@ -2516,8 +2516,29 @@ public:
 
     bool CanTeleport() { return m_canTeleport; }
     void SetCanTeleport(bool value) { m_canTeleport = value; }
-    bool CanKnockback() { return m_canKnockback; }
+    bool CanKnockback() { return m_canKnockback || !_pendingKnockbackCounters.empty(); }
     void SetCanKnockback(bool value) { m_canKnockback = value; }
+    void AddPendingKnockback(uint32 counter)
+    {
+        if (_pendingKnockbackCounters.size() >= 32)
+            _pendingKnockbackCounters.erase(_pendingKnockbackCounters.begin());
+        _pendingKnockbackCounters.push_back(counter);
+        m_canKnockback = true;
+    }
+    bool ConsumePendingKnockback(uint32 counter)
+    {
+        for (auto itr = _pendingKnockbackCounters.begin(); itr != _pendingKnockbackCounters.end(); ++itr)
+        {
+            if (*itr == counter)
+            {
+                _pendingKnockbackCounters.erase(itr);
+                if (_pendingKnockbackCounters.empty())
+                    m_canKnockback = false;
+                return true;
+            }
+        }
+        return false;
+    }
 
     bool isAllowedToLoot(Creature const* creature);
 
@@ -2664,7 +2685,13 @@ public:
     void ClearPendingCanFlyResync() { _pendingCanFlyResync.reset(); }
     void ResyncCanFlyToClient();
 
-    void SetMapChangeOrderCounter() { _mapChangeOrderCounter = GetSession()->GetOrderCounter(); GetSession()->IncrementOrderCounter(); }
+    void SetMapChangeOrderCounter()
+    {
+        _mapChangeOrderCounter = GetSession()->GetOrderCounter();
+        GetSession()->IncrementOrderCounter();
+        _pendingKnockbackCounters.clear();
+        m_canKnockback = false;
+    }
     uint32 GetMapChangeOrderCounter() { return _mapChangeOrderCounter; }
 
     /*********************************************************/
@@ -3015,6 +3042,7 @@ private:
     bool m_bHasDelayedTeleport;
     bool m_canTeleport;
     bool m_canKnockback;
+    std::vector<uint32> _pendingKnockbackCounters;
 
     std::unique_ptr<PetStable> m_petStable;
 

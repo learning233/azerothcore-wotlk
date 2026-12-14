@@ -605,11 +605,36 @@ bool WorldSession::VerifyMovementInfo(MovementInfo const& movementInfo, Player* 
         }
     }
 
-    // rooted mover sent packet without root or moving AND root - ignore, due to client crash possibility
-    // Allow knockback ack and airborne packets while PENDING_ROOT is active (3.3.5a client downgrades ROOT -> PENDING_ROOT during knockback)
-    if (opcode != CMSG_FORCE_MOVE_UNROOT_ACK && opcode != CMSG_MOVE_KNOCK_BACK_ACK)
-        if (mover->IsRooted() && !movementInfo.HasMovementFlag(MOVEMENTFLAG_PENDING_ROOT) && (!movementInfo.HasMovementFlag(MOVEMENTFLAG_ROOT) || movementInfo.HasMovementFlag(MOVEMENTFLAG_MASK_MOVING)))
-            return false;
+    // MOVEMENTFLAG_ROOT must never be combined with MOVEMENTFLAG_MASK_MOVING;
+    // broadcasting both freezes nearby 3.3.5a clients in an infinite loop.
+    if (movementInfo.HasMovementFlag(MOVEMENTFLAG_ROOT) && movementInfo.HasMovementFlag(MOVEMENTFLAG_MASK_MOVING))
+        return false;
+
+    // Rooted / pending-root mover integrity check.
+    // During a server-issued knockback while rooted, the 3.3.5a client downgrades ROOT -> PENDING_ROOT | FALLING
+    // until landing restores ROOT (or an unroot ack clears PENDING_ROOT).
+    if (opcode != CMSG_FORCE_MOVE_UNROOT_ACK)
+    {
+        if (mover->IsRooted())
+        {
+            bool const validKnockbackTransition = (opcode == CMSG_MOVE_KNOCK_BACK_ACK) &&
+                movementInfo.HasMovementFlag(MOVEMENTFLAG_PENDING_ROOT) &&
+                movementInfo.HasMovementFlag(MOVEMENTFLAG_FALLING);
+
+            if (!validKnockbackTransition && !movementInfo.HasMovementFlag(MOVEMENTFLAG_ROOT))
+                return false;
+        }
+        else if (mover->m_movementInfo.HasMovementFlag(MOVEMENTFLAG_PENDING_ROOT))
+        {
+            if (movementInfo.HasMovementFlag(MOVEMENTFLAG_FALLING))
+            {
+                if (!movementInfo.HasMovementFlag(MOVEMENTFLAG_PENDING_ROOT))
+                    return false;
+            }
+            else if (!movementInfo.HasMovementFlag(MOVEMENTFLAG_ROOT))
+                return false;
+        }
+    }
 
     return true;
 }
@@ -840,7 +865,22 @@ void WorldSession::HandleMoveKnockBackAck(WorldPacket& recvData)
         return;
     }
 
-    recvData.read_skip<uint32>();                          // unk
+    uint32 counter;
+    recvData >> counter;
+
+    // old map - async processing, ignore
+    if (counter <= _player->GetMapChangeOrderCounter())
+    {
+        recvData.rfinish(); // prevent warnings spam
+        return;
+    }
+
+    // reject spoofed or replayed knockback acks that were not issued by the server
+    if (!_player->ConsumePendingKnockback(counter))
+    {
+        recvData.rfinish(); // prevent warnings spam
+        return;
+    }
 
     MovementInfo movementInfo;
     movementInfo.guid = guid;
@@ -1017,7 +1057,7 @@ void WorldSession::HandleMoveRootAck(WorldPacket& recvData)
 
     if (opcode == CMSG_FORCE_MOVE_UNROOT_ACK) // unroot case
     {
-        if (!mover->m_movementInfo.HasMovementFlag(MOVEMENTFLAG_ROOT))
+        if (!mover->m_movementInfo.HasMovementFlag(MOVEMENTFLAG_ROOT) && !mover->m_movementInfo.HasMovementFlag(MOVEMENTFLAG_PENDING_ROOT))
             return;
 
         // Legit unroots clear the state first, so a still immobilized mover was never sent one.

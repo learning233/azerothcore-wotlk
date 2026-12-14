@@ -7688,7 +7688,24 @@ SpellCastResult Spell::CheckItems(uint32* param1, uint32* param2)
         // Xinef: this is not true in my opinion, in eg bladestorm will not be canceled after disarm
         //if (!HasTriggeredCastFlag(TRIGGERED_IGNORE_EQUIPPED_ITEM_REQUIREMENT))
         if (unitCaster->IsPlayer() && !unitCaster->ToPlayer()->HasItemFitToSpellRequirements(m_spellInfo))
+        {
+            if (m_spellInfo->EquippedItemClass == ITEM_CLASS_WEAPON)
+            {
+                if (m_spellInfo->HasAttribute(SPELL_ATTR3_REQUIRES_MAIN_HAND_WEAPON))
+                {
+                    Item* mh = unitCaster->ToPlayer()->GetUseableItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_MAINHAND);
+                    if (!mh || !mh->IsFitToSpellRequirements(m_spellInfo))
+                        return SPELL_FAILED_EQUIPPED_ITEM_CLASS_MAINHAND;
+                }
+                if (m_spellInfo->HasAttribute(SPELL_ATTR3_REQUIRES_OFF_HAND_WEAPON))
+                {
+                    Item* oh = unitCaster->ToPlayer()->GetUseableItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_OFFHAND);
+                    if (!oh || !oh->IsFitToSpellRequirements(m_spellInfo))
+                        return SPELL_FAILED_EQUIPPED_ITEM_CLASS_OFFHAND;
+                }
+            }
             return SPELL_FAILED_EQUIPPED_ITEM_CLASS;
+        }
     }
 
     // do not take reagents for these item casts
