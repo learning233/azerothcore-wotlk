@@ -631,7 +631,10 @@ bool WorldSession::VerifyMovementInfo(MovementInfo const& movementInfo, Player* 
                 if (!movementInfo.HasMovementFlag(MOVEMENTFLAG_PENDING_ROOT))
                     return false;
             }
-            else if (!movementInfo.HasMovementFlag(MOVEMENTFLAG_ROOT))
+            // ReadMovementInfo() unconditionally strips MOVEMENTFLAG_ROOT from client packets,
+            // so a legitimate landing packet (MSG_MOVE_FALL_LAND / MSG_MOVE_START_SWIM) arrives
+            // without FALLING or ROOT; only reject if it carries moving flags.
+            else if (movementInfo.HasMovementFlag(MOVEMENTFLAG_MASK_MOVING))
                 return false;
         }
     }

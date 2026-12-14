@@ -14262,13 +14262,13 @@ void Unit::SendMoveRoot(bool apply)
             // time reaches the step target, so a moving flag alongside ROOT spins
             // forever and freezes every client that receives this unit's movement
             // info. The turn bits stay set, they never reach that step.
-            m_movementInfo.RemoveMovementFlag(MOVEMENTFLAG_MASK_MOVING | MOVEMENTFLAG_MASK_MOVING_FLY);
+            m_movementInfo.RemoveMovementFlag(MOVEMENTFLAG_MASK_MOVING | MOVEMENTFLAG_MASK_MOVING_FLY | MOVEMENTFLAG_PENDING_ROOT);
             m_movementInfo.AddMovementFlag(MOVEMENTFLAG_ROOT);
             if (!client)
                 StopMoving();
         }
         else
-            m_movementInfo.RemoveMovementFlag(MOVEMENTFLAG_ROOT);
+            m_movementInfo.RemoveMovementFlag(MOVEMENTFLAG_ROOT | MOVEMENTFLAG_PENDING_ROOT);
     }
 
     if (!IsInWorld())
