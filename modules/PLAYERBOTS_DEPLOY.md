@@ -67,18 +67,18 @@ cp conf/dist/playerbots.conf env/dist/etc/modules/playerbots.conf
 ```
 
 该预设已配好以下核心行为（如需微调，直接改 `env/dist/etc/modules/playerbots.conf`）：
-- **人数**：`MinRandomBots = 100` / `MaxRandomBots = 120`（够撑 40v40 奥山；只打小战场可调低至 40～50）。
+- **人数**：`MinRandomBots = 70` / `MaxRandomBots = 70`（联盟/部落各 35，兼顾共享双核性能与奥山 35v35 规模）。
 - **无人不上线**：`DisabledWithoutRealPlayer = 1`（真人上线 30 秒后 Bot 才登，全下线 300 秒后退）。
 - **等级与装备**：全员锁定 80 级，紫装（`RandomGearQualityLimit = 4`），装等上限 264（可按需改为 `258` / `290` / `0`）。
-- **纯真人触发战场**：`RandomBotJoinBG = 1` + `RandomBotAutoJoinBG = 0`（绝不开全机器人场，仅在真人排战场时按缺口补满），且战场内禁用 `MoveSplinePath` 以保证控制技能生效。
+- **纯真人触发战场**：`RandomBotJoinBG = 1` + `RandomBotAutoJoinBG = 0`（绝不开全机器人场，仅在真人排战场时按缺口补满），战场内禁用 `MoveSplinePath` 以保证控制技能生效；同时已针对共享双核关闭 `FastReactInBG`（设为 `0`）并将 `ReactDelay` 调至 `200`、`RandomBotUpdateInterval` 调至 `30`。
 - **关闭杂项**：已关掉随机本（LFG）、公会、交易、邮件、闲聊、野外 RPG、自动传送练级和竞技场战队。
 
 ### 4.2 调整 `env/dist/etc/worldserver.conf`
 
 编辑宿主机 `env/dist/etc/worldserver.conf`：
-1. 将地图更新线程调为 CPU 核数减 2（通常 4～6，不要超过 8）：
+1. 共享双核保持默认 `MapUpdate.Threads = 1` 即可，无需调高（多核机器再按核数减 2 调至 4～6）：
    ```ini
-   MapUpdate.Threads = 4
+   MapUpdate.Threads = 1
    ```
 2. （可选）如需独立的 `Playerbots.log`，在日志配置区补上两行：
    ```ini
