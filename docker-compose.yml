@@ -9,7 +9,7 @@ services:
   ac-database:
     container_name: ac-database
     image: ${DOCKER_DB_IMAGE:-mysql:8.4}
-    command: ["--performance-schema=OFF"]
+    command: ["--performance-schema=OFF", "--skip-log-bin", "--transaction-isolation=READ-COMMITTED"]
     networks:
       - ac-network
     ports:
@@ -86,6 +86,8 @@ services:
       - ${DOCKER_VOL_LOGS:-./env/dist/logs}:/azerothcore/env/dist/logs:delegated
       # client data
       - ${DOCKER_VOL_DATA:-ac-client-data}:/azerothcore/env/dist/data/:ro
+      # module SQL/assets (needed by mod-playerbots auto-updater on worldserver startup)
+      - ./modules:/azerothcore/modules:ro
     depends_on:
       ac-database:
         condition: service_healthy
