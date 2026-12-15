@@ -1883,6 +1883,14 @@ namespace
         }
     };
 
+    bool IsHeadlessBot(Player const* player)
+    {
+        if (!player)
+            return true;
+        WorldSession const* session = player->GetSession();
+        return !session || session->IsHeadless();
+    }
+
     class WobBootstrapPlayerScript : public PlayerScript
     {
     public:
@@ -1890,7 +1898,7 @@ namespace
 
         void OnPlayerCreate(Player* player) override
         {
-            if (!LoadConfig().enabled) return;
+            if (!LoadConfig().enabled || IsHeadlessBot(player)) return;
             LOG_INFO("module", "[mod-wob-bootstrap] OnPlayerCreate {}", player->GetName());
             EnsureLevel(player, false);
             EnsureDeathKnightStartQuests(player, false);
@@ -1908,7 +1916,7 @@ namespace
 
         void OnPlayerFirstLogin(Player* player) override
         {
-            if (!LoadConfig().enabled) return;
+            if (!LoadConfig().enabled || IsHeadlessBot(player)) return;
             LOG_INFO("module", "[mod-wob-bootstrap] first login {}", player->GetName());
             EnsureCoreBootstrap(player);
             MaintainHunterPet(player);
@@ -1921,7 +1929,7 @@ namespace
 
         void OnPlayerLogin(Player* player) override
         {
-            if (!LoadConfig().enabled) return;
+            if (!LoadConfig().enabled || IsHeadlessBot(player)) return;
             LOG_INFO("module", "[mod-wob-bootstrap] login {}", player->GetName());
             EnsureCoreBootstrap(player);
             MaintainHunterPet(player);
@@ -1934,23 +1942,28 @@ namespace
 
         void OnPlayerEquip(Player* player, Item* /*it*/, uint8 /*bag*/, uint8 slot, bool /*update*/) override
         {
+            if (IsHeadlessBot(player)) return;
             if (slot == EQUIPMENT_SLOT_RANGED)
                 EnsureAmmo(player);
         }
 
         void OnPlayerUnequip(Player* player, Item* /*it*/) override
         {
+            if (IsHeadlessBot(player)) return;
             EnsureAmmo(player);
         }
 
         void OnPlayerLogout(Player* player) override
         {
+            if (IsHeadlessBot(player)) return;
             std::lock_guard<std::mutex> lock(g_hunterPetStateMutex);
             g_hunterPetState.erase(player->GetGUID().GetCounter());
         }
 
         void OnPlayerUpdate(Player* player, uint32 diff) override
         {
+            if (IsHeadlessBot(player)) return;
+
             // 兜底：防止任意光环/天赋切换触发 HandleNoReagentUseAura 把免材料掩码冲回 0，
             // 或萨满新生雕文被动意外丢失。正常情况下仅比较 3 个 u32，零发包。
             bool needReagentRestore =
@@ -2009,7 +2022,7 @@ namespace
 
         bool OnPlayerCanUseChat(Player* player, uint32 /*type*/, uint32 /*language*/, std::string& msg) override
         {
-            if (!LoadConfig().enabled) return true;
+            if (!LoadConfig().enabled || IsHeadlessBot(player)) return true;
             // 前缀不能带点：`.` 开头的消息会被 AC 内置命令系统（Chat.cpp 的
             // ParseCommands）先行消费，AllowPlayerCommands=1 或 GM 账号下
             // 未知点命令直接被吃，到不了本钩子。
@@ -2089,7 +2102,7 @@ namespace
 
         bool CanPacketReceive(WorldSession* session, WorldPacket const& packet) override
         {
-            if (!session)
+            if (!session || session->IsHeadless())
                 return true;
 
             uint16 const opcode = packet.GetOpcode();
