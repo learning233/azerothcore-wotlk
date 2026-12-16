@@ -26,6 +26,8 @@ git pull origin master
 
 ```bash
 git clone https://github.com/mod-playerbots/mod-playerbots.git --branch=master modules/mod-playerbots
+# 锁死与当前核心基线配套的提交，避免拉到依赖新版核心接口的提交导致编译报错
+git -C modules/mod-playerbots checkout b7425db68d1704f5630de7ade62395b6551fd643
 ```
 
 注意事项：
@@ -64,6 +66,8 @@ docker compose up -d --build
 ```bash
 mkdir -p env/dist/etc/modules
 cp conf/dist/playerbots.conf env/dist/etc/modules/playerbots.conf
+# 顺手补齐 mod_wob_bootstrap.conf，避免初始化 Bot 时日志刷缺失配置警告
+cp modules/mod-wob-bootstrap/conf/mod_wob_bootstrap.conf.dist env/dist/etc/modules/mod_wob_bootstrap.conf
 ```
 
 该预设已配好以下核心行为（如需微调，直接改 `env/dist/etc/modules/playerbots.conf`）：
@@ -71,6 +75,7 @@ cp conf/dist/playerbots.conf env/dist/etc/modules/playerbots.conf
 - **无人不上线**：`DisabledWithoutRealPlayer = 1`（真人上线 30 秒后 Bot 才登，全下线 300 秒后退）。
 - **等级与装备**：全员锁定 80 级，紫装（`RandomGearQualityLimit = 4`），装等上限 264（可按需改为 `258` / `290` / `0`）。
 - **纯真人触发战场**：`RandomBotJoinBG = 1` + `RandomBotAutoJoinBG = 0`（绝不开全机器人场，仅在真人排战场时按缺口补满），战场内禁用 `MoveSplinePath` 以保证控制技能生效；同时已针对共享双核关闭 `FastReactInBG`（设为 `0`）并将 `ReactDelay` 调至 `200`、`RandomBotUpdateInterval` 调至 `30`。
+- **集中达拉然待机**：`RandomBotMaps = 571`、`ProbTeleToBankers = 1.0` 且仅保留 `TeleToDalaranWeight = 1`，避免机器人分散到四块大陆野外格子吃内存。
 - **关闭杂项**：已关掉随机本（LFG）、公会、交易、邮件、闲聊、野外 RPG、自动传送练级和竞技场战队。
 
 ### 4.2 调整 `env/dist/etc/worldserver.conf`
@@ -109,6 +114,10 @@ docker logs ac-worldserver 2>&1 | grep -iE "playerbot|acore_playerbots" | tail -
 2. 真人排一个 80 级战场（如奥山/战歌/阿拉希），等待 35 秒左右（`BgCheckTimer` 周期），机器人应自动排队补满并开场；没有真人排队时不应出现全机器人战场。
 
 ### 常用维护操作
+- **将已分散在野外的存量机器人统一拉回达拉然**：在 `ac-worldserver` 控制台执行：
+  ```text
+  .playerbots rndbot tele
+  ```
 - **修改了等级/装等上限后刷新存量机器人**：在 `ac-worldserver` 控制台执行：
   ```text
   .playerbots rndbot init
