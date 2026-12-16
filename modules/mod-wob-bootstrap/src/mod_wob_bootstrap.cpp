@@ -1,4 +1,5 @@
 #include "Bag.h"
+#include "Battleground.h"
 #include "CharacterPackets.h"
 #include "Chat.h"
 #include "Config.h"
@@ -9,6 +10,7 @@
 #include "Item.h"
 #include "Log.h"
 #include "Map.h"
+#include "MotionMaster.h"
 #include "ObjectMgr.h"
 #include "Opcodes.h"
 #include "Optional.h"
@@ -25,6 +27,9 @@
 #include "WorldPacket.h"
 #include "WorldScript.h"
 #include "WorldSession.h"
+#ifdef MOD_PLAYERBOTS
+#include "Playerbots.h"
+#endif
 
 #include <algorithm>
 #include <array>
@@ -1830,6 +1835,79 @@ namespace
             EnsureDurabilityFull(player);
             EnsureAmmo(player);
             return true;
+        }
+        if (cmd == "wob_bg_follow")
+        {
+            if (player->GetSession()->GetSecurity() < SEC_GAMEMASTER)
+                return true;
+
+#ifndef MOD_PLAYERBOTS
+            ChatHandler(player->GetSession()).SendSysMessage("服务端未启用 mod-playerbots。");
+            return true;
+#else
+            Battleground* bg = player->GetBattleground();
+            if (!bg || !player->InBattleground())
+            {
+                ChatHandler(player->GetSession()).SendSysMessage("当前不在战场中。");
+                return true;
+            }
+
+            std::string mode;
+            iss >> mode;
+            bool const restore = (mode == "off" || mode == "stop" || mode == "reset");
+
+            uint32 affected = 0;
+            for (auto const& [guid, member] : bg->GetPlayers())
+            {
+                (void)guid;
+                if (!member || member == player || !member->IsInWorld() || member->GetMap() != player->GetMap())
+                    continue;
+                if (member->GetBgTeamId() != player->GetBgTeamId())
+                    continue;
+
+                PlayerbotAI* botAI = GET_PLAYERBOT_AI(member);
+                if (!botAI)
+                    continue;
+
+                if (restore)
+                {
+                    botAI->SetMaster(nullptr);
+                    botAI->ResetStrategies();
+                }
+                else
+                {
+                    botAI->SetMaster(player);
+                    botAI->ChangeStrategy(
+                        "+follow,-battleground,-warsong,-arathi,-alterac,-eye,-isle,-bg,-stay,-passive,-grind,-move from group",
+                        BOT_STATE_NON_COMBAT);
+                    botAI->ChangeStrategy(
+                        "-warsong,-arathi,-alterac,-eye,-isle,-stay,-passive,-grind,-move from group",
+                        BOT_STATE_COMBAT);
+                    if (!member->IsInCombat())
+                    {
+                        member->StopMoving();
+                        member->GetMotionMaster()->Clear();
+                    }
+                }
+                ++affected;
+            }
+
+            if (affected == 0)
+            {
+                ChatHandler(player->GetSession()).SendSysMessage("战场中未找到友方机器人。");
+            }
+            else if (restore)
+            {
+                ChatHandler(player->GetSession()).SendSysMessage(
+                    Acore::StringFormat("已恢复 {} 名友方机器人的战场 AI。", affected));
+            }
+            else
+            {
+                ChatHandler(player->GetSession()).SendSysMessage(
+                    Acore::StringFormat("已命令 {} 名友方机器人跟随你。", affected));
+            }
+            return true;
+#endif
         }
         if (cmd == "wob_glyph" && cfg.glyphLibrary)
         {
