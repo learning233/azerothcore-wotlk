@@ -1449,7 +1449,8 @@ void Battleground::RemovePlayerFromResurrectQueue(Player* player)
 void Battleground::RelocateDeadPlayers(ObjectGuid queueIndex)
 {
     // Those who are waiting to resurrect at this node are taken to the closest own node's graveyard
-    GuidVector& ghostList = m_ReviveQueue[queueIndex];
+    GuidVector ghostList = std::move(m_ReviveQueue[queueIndex]);
+    m_ReviveQueue[queueIndex].clear();
     if (!ghostList.empty())
     {
         GraveyardStruct const* closestGrave = nullptr;
@@ -1459,14 +1460,17 @@ void Battleground::RelocateDeadPlayers(ObjectGuid queueIndex)
             if (!player)
                 continue;
 
+            // Remove stale Waiting to Resurrect aura (2584) after detaching ghostList so
+            // SpellAuraEffects::HandleAuraDummy -> RemovePlayerFromResurrectQueue cannot
+            // invalidate iteration, and clients at the destination graveyard cleanly re-queue.
+            player->RemoveAurasDueToSpell(SPELL_WAITING_FOR_RESURRECT);
+
             if (!closestGrave)
                 closestGrave = GetClosestGraveyard(player);
 
             if (closestGrave)
                 player->TeleportTo(GetMapId(), closestGrave->x, closestGrave->y, closestGrave->z, player->GetOrientation());
         }
-
-        ghostList.clear();
     }
 }
 
