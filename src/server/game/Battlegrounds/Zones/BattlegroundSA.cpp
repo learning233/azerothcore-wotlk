@@ -921,26 +921,7 @@ void BattlegroundSA::CaptureGraveyard(BG_SA_Graveyards i, Player* Source)
 
     GraveyardStatus[i] = Source->GetTeamId();
     // Those who are waiting to resurrect at this node are taken to the closest own node's graveyard
-    GuidVector& ghost_list = m_ReviveQueue[BgCreatures[static_cast<uint16>(BG_SA_MAXNPC) + i]];
-    if (!ghost_list.empty())
-    {
-        GraveyardStruct const* ClosestGrave = nullptr;
-        for (ObjectGuid const& guid : ghost_list)
-        {
-            Player* player = ObjectAccessor::FindPlayer(guid);
-            if (!player)
-                continue;
-
-            if (!ClosestGrave)                              // cache
-                ClosestGrave = GetClosestGraveyard(player);
-
-            if (ClosestGrave)
-                player->TeleportTo(GetMapId(), ClosestGrave->x, ClosestGrave->y, ClosestGrave->z, player->GetOrientation());
-        }
-
-        // xinef: clear resurrect queue for this creature
-        ghost_list.clear();
-    }
+    RelocateDeadPlayers(BgCreatures[static_cast<uint16>(BG_SA_MAXNPC) + i]);
 
     DelCreature(static_cast<uint16>(BG_SA_MAXNPC) + i);
 
