@@ -237,7 +237,10 @@ void AuraApplication::ClientUpdate(bool remove)
                 if (plr->NeedSendSpectatorData() && ArenaSpectator::ShouldSendAura(aura, GetEffectMask(), GetTarget()->GetGUID(), remove))
                     ArenaSpectator::SendCommand_Aura(plr->FindMap(), plr->GetGUID(), "AUR", aura->GetCasterGUID(), aura->GetSpellInfo()->Id, aura->GetSpellInfo()->IsPositive(), aura->GetSpellInfo()->Dispel, aura->GetDuration(), aura->GetMaxDuration(), (aura->GetCharges() > 1 ? aura->GetCharges() : aura->GetStackAmount()), remove);
 
-    _target->SendMessageToSet(&data, true);
+    if (_target->IsInWorld())
+        _target->SendMessageToSetInRange(&data, 0.0f, true);
+    else if (Player const* plr = _target->ToPlayer())
+        plr->SendDirectMessage(&data);
 }
 
 uint8 Aura::BuildEffectMaskForOwner(SpellInfo const* spellProto, uint8 avalibleEffectMask, WorldObject* owner)

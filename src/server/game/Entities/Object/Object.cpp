@@ -1855,7 +1855,6 @@ bool WorldObject::CanSeeOrDetect(WorldObject const* obj, bool ignoreStealth, boo
     bool corpseVisibility = false;
     if (distanceCheck)
     {
-        bool corpseCheck = false;
         Position const* sightPosition = this;
         if (Player const* thisPlayer = ToPlayer())
         {
@@ -1877,7 +1876,6 @@ bool WorldObject::CanSeeOrDetect(WorldObject const* obj, bool ignoreStealth, boo
             {
                 if (Corpse* corpse = thisPlayer->GetCorpse())
                 {
-                    corpseCheck = true;
                     if (corpse->IsWithinDist(thisPlayer, GetSightRange(obj), false))
                         if (corpse->IsWithinDist(obj, GetSightRange(obj), false))
                             corpseVisibility = true;
@@ -1905,7 +1903,7 @@ bool WorldObject::CanSeeOrDetect(WorldObject const* obj, bool ignoreStealth, boo
                 return false;
         }
 
-        if (!corpseCheck && !obj->IsWithinSightRange(*sightPosition, GetSightRange(obj)))
+        if (!corpseVisibility && !obj->IsWithinSightRange(*sightPosition, GetSightRange(obj)))
             return false;
     }
 
