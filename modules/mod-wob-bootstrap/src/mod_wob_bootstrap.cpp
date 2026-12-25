@@ -191,12 +191,11 @@ namespace
         }
     }
 
-    void LearnClassSkills(Player* player)
+    // 补学当前职业训练师所有满足前置条件的法术（含天赋解锁后的高阶等级，
+    // 如炎爆术 2..12 级、龙息术、寒冰护体、致死打击等）。已学满时零操作、零发包。
+    void LearnClassTrainerSpells(Player* player)
     {
-        player->LearnDefaultSkills();
-
         std::vector<Trainer::Trainer const*> trainers;
-        bool trainersOk = true;
         try
         {
             trainers = sObjectMgr->GetClassTrainers(player->getClass());
@@ -205,36 +204,39 @@ namespace
         {
             LOG_ERROR("module", "[mod-wob-bootstrap] no class trainers for class {}",
                 uint32(player->getClass()));
-            trainersOk = false;
+            return;
         }
 
-        if (trainersOk)
+        bool hadNew = false;
+        do
         {
-            bool hadNew = false;
-            do
+            hadNew = false;
+            for (Trainer::Trainer const* trainer : trainers)
             {
-                hadNew = false;
-                for (Trainer::Trainer const* trainer : trainers)
+                if (!trainer->IsTrainerValidForPlayer(player))
+                    continue;
+
+                for (Trainer::Spell const& trainerSpell : trainer->GetSpells())
                 {
-                    if (!trainer->IsTrainerValidForPlayer(player))
+                    if (!trainer->CanTeachSpell(player, &trainerSpell))
                         continue;
 
-                    for (Trainer::Spell const& trainerSpell : trainer->GetSpells())
-                    {
-                        if (!trainer->CanTeachSpell(player, &trainerSpell))
-                            continue;
+                    if (trainerSpell.IsCastable())
+                        player->CastSpell(player, trainerSpell.SpellId, true);
+                    else
+                        player->learnSpell(trainerSpell.SpellId, false);
 
-                        if (trainerSpell.IsCastable())
-                            player->CastSpell(player, trainerSpell.SpellId, true);
-                        else
-                            player->learnSpell(trainerSpell.SpellId, false);
-
-                        if (!trainer->CanTeachSpell(player, &trainerSpell))
-                            hadNew = true;
-                    }
+                    if (!trainer->CanTeachSpell(player, &trainerSpell))
+                        hadNew = true;
                 }
-            } while (hadNew);
-        }
+            }
+        } while (hadNew);
+    }
+
+    void LearnClassSkills(Player* player)
+    {
+        player->LearnDefaultSkills();
+        LearnClassTrainerSpells(player);
 
         for (auto const& questPair : sObjectMgr->GetQuestTemplates())
         {
@@ -1924,12 +1926,26 @@ namespace
             if (!LoadConfig().enabled) return;
             LOG_INFO("module", "[mod-wob-bootstrap] login {}", player->GetName());
             EnsureCoreBootstrap(player);
+            // 兜底补齐已有角色点过天赋后尚未学满的训练师高阶法术
+            LearnClassTrainerSpells(player);
             MaintainHunterPet(player);
             TopUpSupplies(player);
             ApplyBootEnchant(player);
             EnsureNoReagent(player);
             EnsureDurabilityFull(player);
             EnsureAmmo(player);
+        }
+
+        void OnPlayerLearnTalents(Player* player, uint32 /*talentId*/, uint32 /*talentRank*/, uint32 /*spellId*/) override
+        {
+            if (!LoadConfig().enabled) return;
+            LearnClassTrainerSpells(player);
+        }
+
+        void OnPlayerAfterSpecSlotChanged(Player* player, uint8 /*newSlot*/) override
+        {
+            if (!LoadConfig().enabled) return;
+            LearnClassTrainerSpells(player);
         }
 
         void OnPlayerEquip(Player* player, Item* /*it*/, uint8 /*bag*/, uint8 slot, bool /*update*/) override
